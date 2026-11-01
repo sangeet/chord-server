@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""
+FastAPI Server for Offline Chord Finder & Song Library
+Exposed over LAN for Tablets, Phones, and PCs.
+"""
+
+import os
+import glob
+import shutil
+import tempfile
+import socket
+from typing import Optional
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Body
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
+import uvicorn
+
+from chord_analyzer import ChordAnalyzer
+import library_manager as lm
+
+app = FastAPI(title="Offline Chord Finder & Song Library")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Pre-load BTC analyzer into memory
+print("Initializing offline BTC Neural Engine...")
+analyzer = ChordAnalyzer(use_large_voca=True)
+print("BTC Model initialized and ready.")
+
+def get_lan_ip():
+    """Detect LAN IP address for tablet access."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(0.2)
+        # Doesn't need to be reachable, just triggers OS routing decision
+        s.connect(('10.254.254.254', 1))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+LAN_IP = get_lan_ip()
+
+@app.get("/", response_class=HTMLResponse)
+@app.get("/index.html", response_class=HTMLResponse)
+async def get_index():
+    with open(os.path.join(BASE_DIR, "index.html"), "r", encoding="utf-8") as f:
+        return f.read()
+
+@app.get("/api/lan_info")
+async def get_lan_info():
+    """Return local host IP and tablet access URL."""
+    return {
+        "local_url": "http://localhost:8080",
+        "tablet_url": f"http://{LAN_IP}:8080",
+        "lan_ip": LAN_IP,
+        "port": 8080
+    }
+
+@app.get("/api/songs")
+async def list_songs_endpoint():
+    """Return list of all previously analyzed and saved songs."""
+    songs = lm.list_library_songs()
+    return JSONResponse(songs)
+
+@app.get("/api/songs/{song_id}")
+async def get_song_endpoint(song_id: str):
+    """Retrieve full analysis, chords, and metadata for a previously calculated song."""
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found in library")
+    return JSONResponse(song_data)
+
+@app.api_route("/api/songs/{song_id}/audio", methods=["GET", "HEAD"])
+async def stream_song_audio(song_id: str):
+    """Stream audio file for tablet / browser playback with range support and ALAC fallback."""
+    audio_path, media_type = lm.get_streamable_audio_path(song_id)
+    if not audio_path or not os.path.exists(audio_path):
+        raise HTTPException(status_code=404, detail="Audio file not found")
+    return FileResponse(audio_path, media_type=media_type)
+
+@app.post("/api/songs/{song_id}/update")
+async def update_song_endpoint(song_id: str, payload: dict = Body(...)):
+    """Save user edits (lyrics, custom chord modifications) back to the song's JSON file."""
+    updated = lm.update_song_data(song_id, payload)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Song not found")
+    return JSONResponse(updated)
+
+@app.post("/api/analyze")
+async def analyze_file_endpoint(
+    audio: UploadFile = File(...),
+    file_path: Optional[str] = Form(None)
+):
+    """
+    Accepts audio upload, checks cache by hash/path.
+    If cached: returns immediately (0 seconds).
+    If new: runs BTC model, extracts full metadata, saves to disk library, returns result.
+    """
+    content = await audio.read()
+    orig_filename = audio.filename or "song.mp3"
+    ext = os.path.splitext(orig_filename)[1] or ".mp3"
+
+    song_id = lm.compute_song_id(file_bytes=content, file_path=file_path, filename=orig_filename)
+
+    # 1. Check if already calculated
+    cached = lm.get_cached_song(song_id)
+    if cached:
+        print(f"⚡ Returning cached chords for {orig_filename} (Song ID: {song_id})")
+        return JSONResponse(cached)
+
+    # 2. Save to temp file for inference and metadata extraction
+    with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
+        tmp.write(content)
+        tmp_path = tmp.name
+
+    try:
+        print(f"🎵 Analyzing new song: {orig_filename} (Song ID: {song_id})...")
+        metadata = lm.extract_metadata(tmp_path, original_filename=orig_filename)
+        if file_path:
+            metadata["source_path"] = file_path
+
+        # Run BTC analysis
+        result = analyzer.analyze(tmp_path)
+        result["filename"] = orig_filename
+        result["metadata"] = metadata
+
+        # 3. Save to persistent file storage
+        saved_data = lm.save_song(
+            song_id=song_id,
+            analysis_data=result,
+            audio_path=tmp_path,
+            ext=ext
+        )
+        saved_data["is_cached"] = False
+        print(f"✅ Saved song {orig_filename} to library (Song ID: {song_id})")
+        return JSONResponse(saved_data)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse({"error": str(e)}, status_code=500)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+
+@app.post("/api/analyze_path")
+async def analyze_path_endpoint(payload: dict = Body(...)):
+    """Analyze a song directly by absolute local path on the machine."""
+    path = payload.get("path")
+    if not path or not os.path.exists(path):
+        raise HTTPException(status_code=400, detail=f"Path not found: {path}")
+
+    filename = os.path.basename(path)
+    ext = os.path.splitext(path)[1]
+    song_id = lm.compute_song_id(file_path=path, filename=filename)
+
+    cached = lm.get_cached_song(song_id)
+    if cached:
+        print(f"⚡ Returning cached chords for path: {path} (Song ID: {song_id})")
+        return JSONResponse(cached)
+
+    try:
+        metadata = lm.extract_metadata(path, original_filename=filename)
+        metadata["source_path"] = path
+
+        result = analyzer.analyze(path)
+        result["filename"] = filename
+        result["metadata"] = metadata
+
+        saved_data = lm.save_song(
+            song_id=song_id,
+            analysis_data=result,
+            audio_path=path,
+            ext=ext
+        )
+        saved_data["is_cached"] = False
+        return JSONResponse(saved_data)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+app.mount("/static", StaticFiles(directory=BASE_DIR), name="static")
+
+if __name__ == "__main__":
+    PORT = 8080
+    print("\n" + "=" * 65)
+    print("🎵 OFFLINE CHORD FINDER & SONG LIBRARY")
+    print(f"💻 Local URL:   http://localhost:{PORT}")
+    print(f"📱 Tablet URL:  http://{LAN_IP}:{PORT}")
+    print("=" * 65 + "\n")
+    # Bind to 0.0.0.0 so tablets and other devices on the LAN can access
+    uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="info")

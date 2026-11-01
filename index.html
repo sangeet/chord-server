@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Offline Chord Finder & Song Library</title>
+  <style>
+    :root {
+      --bg: #111317;
+      --card-bg: #1a1e24;
+      --card-border: #2c323d;
+      --primary: #f59e0b;
+      --primary-hover: #d97706;
+      --accent: #38bdf8;
+      --success: #10b981;
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --chord-color: #38bdf8;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 1rem;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    /* Top LAN Tablet Banner */
+    .lan-banner {
+      background: linear-gradient(90deg, #1e3a8a, #0f766e);
+      border: 1px solid #38bdf8;
+      border-radius: 8px;
+      padding: 0.6rem 1rem;
+      margin-bottom: 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      font-size: 0.88rem;
+    }
+
+    .lan-banner-content {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-weight: 500;
+    }
+
+    .lan-pill {
+      background: #000;
+      color: #38bdf8;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      padding: 0.2rem 0.6rem;
+      border-radius: 6px;
+      user-select: all;
+    }
+
+    header {
+      margin-bottom: 1.5rem;
+      border-bottom: 1px solid var(--card-border);
+      padding-bottom: 1rem;
+    }
+
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .nav-actions {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.25rem 0.6rem;
+      border-radius: 9999px;
+      text-transform: uppercase;
+    }
+
+    .badge-offline { background: #10b981; color: #064e3b; }
+    .badge-model { background: #3b82f6; color: #1e3a8a; }
+
+    /* Layout: Main content + Library Drawer/List */
+    .app-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (min-width: 900px) {
+      .app-layout.with-sidebar {
+        grid-template-columns: 320px 1fr;
+      }
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+
+    /* Library Sidebar */
+    .library-panel {
+      background: #15191f;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      max-height: 800px;
+    }
+
+    .library-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    .library-header h3 {
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .search-input {
+      background: #0d0f12;
+      border: 1px solid var(--card-border);
+      color: #fff;
+      padding: 0.45rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      outline: none;
+      width: 100%;
+    }
+
+    .search-input:focus { border-color: var(--accent); }
+
+    .song-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      overflow-y: auto;
+      max-height: 650px;
+      padding-right: 0.25rem;
+    }
+
+    .song-item {
+      background: #1a1e24;
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      padding: 0.75rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .song-item:hover, .song-item.active {
+      border-color: var(--primary);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .song-item-title {
+      font-weight: 600;
+      font-size: 0.95rem;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .song-item-artist {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 0.1rem;
+    }
+
+    .song-item-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 0.4rem;
+      font-size: 0.75rem;
+      font-family: var(--font-mono);
+      color: var(--accent);
+    }
+
+    /* Drop Zone & Inputs */
+    .drop-zone {
+      border: 2px dashed var(--card-border);
+      border-radius: 8px;
+      padding: 2.2rem 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--primary);
+      background-color: rgba(245, 158, 11, 0.05);
+    }
+
+    .drop-icon { font-size: 2.5rem; margin-bottom: 0.5rem; }
+    .file-input { display: none; }
+
+    .path-input-row {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 1rem;
+    }
+
+    .path-input {
+      flex: 1;
+      background: #0d0f12;
+      border: 1px solid var(--card-border);
+      color: #fff;
+      padding: 0.5rem 0.8rem;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    .path-input:focus { border-color: var(--accent); }
+
+    /* Song Header & Metadata Card */
+    .song-header-card {
+      background: #15191f;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .song-identity {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      min-width: 0;
+    }
+
+    .song-title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .song-main-title {
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: #fff;
+      margin: 0;
+      line-height: 1.3;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .save-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.2rem 0.6rem;
+      border-radius: 9999px;
+      letter-spacing: 0.03em;
+      transition: all 0.2s;
+    }
+
+    .save-indicator.saved {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .save-indicator.saving {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .song-artist-album {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      font-size: 0.95rem;
+      color: var(--text-muted);
+    }
+
+    .song-artist {
+      color: #e2e8f0;
+      font-weight: 500;
+    }
+
+    .meta-dot {
+      color: #4b5563;
+    }
+
+    .song-stat-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+
+    .stat-pill {
+      background: #0d0f12;
+      border: 1px solid var(--card-border);
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.82rem;
+    }
+
+    .stat-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+
+    .stat-val {
+      color: #fff;
+      font-weight: 600;
+      font-family: var(--font-mono);
+    }
+
+    .stat-pill.stat-key .stat-val {
+      color: var(--accent);
+      font-size: 0.95rem;
+    }
+
+    .stat-pill.stat-bpm .stat-val {
+      color: var(--primary);
+      font-size: 0.95rem;
+    }
+
+    /* Player section */
+    .player-section {
+      display: none;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .audio-controls {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      background: #15191f;
+      padding: 0.8rem 1.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--card-border);
+    }
+
+    .btn {
+      background: var(--primary);
+      color: #121418;
+      font-weight: 700;
+      border: none;
+      padding: 0.55rem 1.25rem;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.9rem;
+      transition: background 0.15s;
+    }
+
+    .btn:hover { background: var(--primary-hover); }
+    .btn-secondary { background: #2c323d; color: var(--text); }
+    .btn-secondary:hover { background: #3a4250; }
+    .btn-success { background: #10b981; color: #064e3b; }
+    .btn-success:hover { background: #059669; }
+
+    .seek-slider {
+      flex: 1;
+      accent-color: var(--primary);
+      cursor: pointer;
+      height: 6px;
+    }
+
+    .time-display {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      min-width: 95px;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      border-bottom: 1px solid var(--card-border);
+      padding-bottom: 0.5rem;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 0.45rem 0.9rem;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+      border-radius: 4px;
+    }
+
+    .tab-btn.active { color: #fff; background: var(--card-border); }
+
+    /* Ultimate Guitar Chart Editor */
+    .chart-container {
+      background: #0d0f12;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      font-family: var(--font-mono);
+      min-height: 250px;
+      max-height: 600px;
+      overflow-y: auto;
+    }
+
+    .bar-line {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+      padding: 0.5rem;
+      border-radius: 6px;
+      background: #15191f;
+      border: 1px solid transparent;
+      transition: all 0.15s;
+    }
+
+    @media (max-width: 650px) {
+      .bar-line {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .bar-line.playing {
+      border-color: var(--primary);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .bar-block {
+      display: flex;
+      flex-direction: column;
+      border-left: 2px solid #374151;
+      padding-left: 0.6rem;
+      position: relative;
+      cursor: pointer;
+    }
+
+    .bar-block.active-beat {
+      border-left-color: var(--primary);
+      background: rgba(245, 158, 11, 0.05);
+    }
+
+    .bar-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-bottom: 0.25rem;
+    }
+
+    .chord-display {
+      color: var(--chord-color);
+      font-weight: 700;
+      font-size: 1.25rem;
+      letter-spacing: 0.04em;
+      min-height: 1.8rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .lyric-input {
+      background: transparent;
+      border: none;
+      border-bottom: 1px dashed #374151;
+      color: #fff;
+      font-family: inherit;
+      font-size: 0.88rem;
+      padding: 0.25rem 0;
+      outline: none;
+      width: 100%;
+      margin-top: 0.3rem;
+    }
+
+    .lyric-input:focus {
+      border-bottom-color: var(--accent);
+      background: rgba(56, 189, 248, 0.05);
+    }
+
+    /* Plain Text Output Mode */
+    .tab-content-text {
+      width: 100%;
+      min-height: 350px;
+      background: #0d0f12;
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      color: #e5e7eb;
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      padding: 1.25rem;
+      resize: vertical;
+      white-space: pre;
+    }
+
+    /* Status / Loading */
+    #status-box {
+      display: none;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+      border-radius: 8px;
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+
+    .progress-bar-container {
+      width: 100%;
+      height: 8px;
+      background: #334155;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 0.6rem;
+    }
+
+    .progress-bar {
+      width: 0%;
+      height: 100%;
+      background: var(--primary);
+      transition: width 0.3s ease;
+    }
+
+    .action-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <!-- Top LAN Banner for Tablet Access -->
+  <div class="lan-banner" id="lan-banner">
+    <div class="lan-banner-content">
+      <span>📱 <strong>Access on your Tablet over WiFi:</strong></span>
+      <span class="lan-pill" id="tablet-url-display">http://192.168.1.13:8080</span>
+    </div>
+    <button class="btn btn-secondary" style="padding: 0.3rem 0.8rem; font-size: 0.8rem;" id="copy-lan-btn">📋 Copy Tablet Link</button>
+  </div>
+
+  <header>
+    <div class="header-top">
+      <h1>🎵 Offline Chord Finder & Song Library</h1>
+      <div class="nav-actions">
+        <button class="btn btn-secondary" id="toggle-library-btn">📚 Song Library (<span id="library-count">0</span>)</button>
+        <span class="badge badge-offline">100% Offline</span>
+        <span class="badge badge-model">BTC Transformer</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="app-layout with-sidebar" id="app-layout">
+    <!-- Sidebar: Saved Song Library -->
+    <aside class="library-panel" id="library-panel">
+      <div class="library-header">
+        <h3>📚 Saved Songs</h3>
+        <span style="font-size: 0.8rem; color: var(--text-muted);" id="lib-status">Cached on disk</span>
+      </div>
+      <input type="text" class="search-input" id="search-library" placeholder="Search by title, artist, album...">
+      <div class="song-list" id="song-list">
+        <div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 2rem 0;">No songs saved yet. Upload or analyze a song to save it!</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main>
+      <!-- Upload / Path Card -->
+      <div class="card" id="upload-card">
+        <div class="drop-zone" id="drop-zone">
+          <div class="drop-icon">🎼</div>
+          <h3>Drop an audio file here (.mp3, .m4a, .wav, .flac, .ogg, .aac)</h3>
+          <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.3rem;">Analyzed offline once, saved permanently to files on disk for instant access from PC & Tablet.</p>
+          <input type="file" id="audio-file-input" class="file-input" accept="audio/*">
+        </div>
+
+        <div class="path-input-row">
+          <input type="text" class="path-input" id="local-path-input" placeholder="Or paste absolute file path (e.g. /home/khatri/Music/song.mp3)">
+          <button class="btn btn-secondary" id="load-path-btn">Load Path</button>
+        </div>
+      </div>
+
+      <!-- Status / Loading -->
+      <div id="status-box">
+        <div id="status-text" style="font-weight: 600;">Analyzing audio...</div>
+        <div class="progress-bar-container">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+      </div>
+
+      <!-- Native audio element for playback (supports range streaming) -->
+      <audio id="native-audio" preload="auto"></audio>
+
+      <!-- Player & Analysis Dashboard -->
+      <div class="card player-section" id="player-section">
+        <!-- Modern Song Header & Full Metadata -->
+        <div class="song-header-card" id="song-header-card">
+          <div class="song-header-top">
+            <div class="song-identity">
+              <div class="song-title-row">
+                <h2 class="song-main-title" id="meta-title">--</h2>
+                <span class="save-indicator saved" id="save-indicator">✓ Saved to disk</span>
+              </div>
+              <div class="song-artist-album">
+                <span class="song-artist" id="meta-artist">Unknown Artist</span>
+                <span class="meta-dot" id="meta-album-dot">•</span>
+                <span class="song-album" id="meta-album">Unknown Album</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="song-stat-row">
+            <div class="stat-pill stat-key">
+              <span class="stat-label">KEY</span>
+              <span class="stat-val" id="meta-key">--</span>
+            </div>
+            <div class="stat-pill stat-bpm">
+              <span class="stat-label">BPM</span>
+              <span class="stat-val" id="meta-bpm">--</span>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-label">DURATION</span>
+              <span class="stat-val" id="meta-duration">--</span>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-label">QUALITY</span>
+              <span class="stat-val" id="meta-format">--</span>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-label">FILE SIZE</span>
+              <span class="stat-val" id="meta-size">--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Audio Player Controls -->
+        <div class="audio-controls">
+          <button class="btn" id="play-pause-btn">▶ Play</button>
+          <span class="time-display" id="time-display">0:00 / 0:00</span>
+          <input type="range" class="seek-slider" id="seek-slider" min="0" max="100" value="0" step="0.1">
+        </div>
+
+        <!-- View Mode Tabs -->
+        <div class="tabs">
+          <button class="tab-btn active" id="tab-interactive">Interactive UG Chart (Lyrics Editor)</button>
+          <button class="tab-btn" id="tab-ug-text">Ultimate Guitar Tab Text</button>
+          <button class="tab-btn" id="tab-chordpro">ChordPro Text</button>
+        </div>
+
+        <!-- View 1: Interactive Bar Grid with Lyrics -->
+        <div id="view-interactive">
+          <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.6rem;">
+            💡 Click any bar or chord to jump to that timestamp in the song. Type or paste lyrics directly under each bar (auto-saves to disk).
+          </div>
+          <div class="chart-container" id="bars-chart"></div>
+        </div>
+
+        <!-- View 2: Plain Text View (UG Tab / ChordPro) -->
+        <div id="view-text" style="display: none;">
+          <textarea class="tab-content-text" id="text-output" readonly></textarea>
+        </div>
+
+        <!-- Actions Row -->
+        <div class="action-row">
+          <div style="display: flex; gap: 0.6rem; align-items: center;">
+            <button class="btn btn-secondary" id="btn-save-lyrics" style="font-size: 0.85rem; padding: 0.45rem 0.9rem;">💾 Save Now</button>
+            <span id="save-status" style="font-size: 0.82rem; color: #34d399;">✓ All changes saved to disk</span>
+          </div>
+          <div style="display: flex; gap: 0.5rem;">
+            <button class="btn btn-secondary" id="btn-copy">📋 Copy Chart</button>
+            <button class="btn btn-secondary" id="btn-export-json">💾 Download JSON</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+// App State
+let currentSong = null;
+let librarySongs = [];
+
+// Elements
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('audio-file-input');
+const pathInput = document.getElementById('local-path-input');
+const loadPathBtn = document.getElementById('load-path-btn');
+const statusBox = document.getElementById('status-box');
+const statusText = document.getElementById('status-text');
+const progressBar = document.getElementById('progress-bar');
+const playerSection = document.getElementById('player-section');
+const playPauseBtn = document.getElementById('play-pause-btn');
+const timeDisplay = document.getElementById('time-display');
+const seekSlider = document.getElementById('seek-slider');
+const barsChart = document.getElementById('bars-chart');
+const textOutput = document.getElementById('text-output');
+const nativeAudio = document.getElementById('native-audio');
+const songListEl = document.getElementById('song-list');
+const searchLibraryInput = document.getElementById('search-library');
+const libraryCount = document.getElementById('library-count');
+const btnSaveLyrics = document.getElementById('btn-save-lyrics');
+const saveStatus = document.getElementById('save-status');
+
+// Init: Fetch LAN Info & Song Library
+fetchLanInfo();
+loadSongLibrary();
+
+async function fetchLanInfo() {
+  try {
+    const res = await fetch('/api/lan_info');
+    if (res.ok) {
+      const data = await res.json();
+      document.getElementById('tablet-url-display').textContent = data.tablet_url;
+    }
+  } catch (e) {
+    console.error("Failed to load LAN info:", e);
+  }
+}
+
+document.getElementById('copy-lan-btn').addEventListener('click', () => {
+  const url = document.getElementById('tablet-url-display').textContent;
+  navigator.clipboard.writeText(url).then(() => {
+    const orig = document.getElementById('copy-lan-btn').textContent;
+    document.getElementById('copy-lan-btn').textContent = '✅ Copied!';
+    setTimeout(() => { document.getElementById('copy-lan-btn').textContent = orig; }, 1800);
+  });
+});
+
+// Library Sidebar Toggle
+document.getElementById('toggle-library-btn').addEventListener('click', () => {
+  const layout = document.getElementById('app-layout');
+  layout.classList.toggle('with-sidebar');
+});
+
+// Drag & Drop
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  if (e.dataTransfer.files.length > 0) analyzeUploadedFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', (e) => {
+  if (e.target.files.length > 0) analyzeUploadedFile(e.target.files[0]);
+});
+
+// Path Input
+loadPathBtn.addEventListener('click', () => {
+  const path = pathInput.value.trim();
+  if (path) analyzeByPath(path);
+});
+pathInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const path = pathInput.value.trim();
+    if (path) analyzeByPath(path);
+  }
+});
+
+// Analyze Uploaded File
+async function analyzeUploadedFile(file) {
+  statusBox.style.display = 'block';
+  statusText.textContent = `Processing ${file.name}... Checking cache...`;
+  progressBar.style.width = '25%';
+
+  try {
+    const formData = new FormData();
+    formData.append('audio', file);
+
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      body: formData
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || err.detail || 'Analysis failed');
+    }
+
+    progressBar.style.width = '100%';
+    statusText.textContent = 'Ready!';
+    const data = await res.json();
+    await new Promise(r => setTimeout(r, 200));
+    statusBox.style.display = 'none';
+
+    loadSongIntoWorkspace(data);
+    loadSongLibrary(); // refresh saved list
+  } catch (err) {
+    console.error(err);
+    statusText.textContent = 'Error: ' + err.message;
+    progressBar.style.backgroundColor = '#ef4444';
+  }
+}
+
+// Analyze By Local Absolute Path
+async function analyzeByPath(path) {
+  statusBox.style.display = 'block';
+  statusText.textContent = `Checking path ${path}...`;
+  progressBar.style.width = '25%';
+
+  try {
+    const res = await fetch('/api/analyze_path', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: path })
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || err.detail || 'Analysis failed');
+    }
+
+    progressBar.style.width = '100%';
+    statusText.textContent = 'Loaded!';
+    const data = await res.json();
+    await new Promise(r => setTimeout(r, 200));
+    statusBox.style.display = 'none';
+
+    loadSongIntoWorkspace(data);
+    loadSongLibrary();
+  } catch (err) {
+    console.error(err);
+    statusText.textContent = 'Error: ' + err.message;
+    progressBar.style.backgroundColor = '#ef4444';
+  }
+}
+
+// Load Song Library from API
+async function loadSongLibrary() {
+  try {
+    const res = await fetch('/api/songs');
+    if (!res.ok) return;
+    librarySongs = await res.json();
+    libraryCount.textContent = librarySongs.length;
+    renderSongList(librarySongs);
+  } catch (e) {
+    console.error("Failed to load library:", e);
+  }
+}
+
+function renderSongList(songs) {
+  songListEl.innerHTML = '';
+  if (!songs.length) {
+    songListEl.innerHTML = '<div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 2rem 0;">No songs saved yet.</div>';
+    return;
+  }
+
+  songs.forEach(s => {
+    const item = document.createElement('div');
+    item.className = 'song-item' + (currentSong && currentSong.song_id === s.song_id ? ' active' : '');
+    item.dataset.songId = s.song_id;
+
+    item.innerHTML = `
+      <div class="song-item-title">${escapeHtml(s.title || s.filename)}</div>
+      <div class="song-item-artist">${escapeHtml(s.artist || 'Unknown Artist')}${s.album ? ' • ' + escapeHtml(s.album) : ''}</div>
+      <div class="song-item-meta">
+        <span>${s.key || '--'} • ${s.bpm || '--'} BPM</span>
+        <span>${formatTime(s.duration)}</span>
+      </div>
+    `;
+
+    item.addEventListener('click', () => {
+      loadCachedSongById(s.song_id);
+    });
+
+    songListEl.appendChild(item);
+  });
+}
+
+// Search Filter in Library
+searchLibraryInput.addEventListener('input', (e) => {
+  const query = e.target.value.toLowerCase().trim();
+  if (!query) {
+    renderSongList(librarySongs);
+    return;
+  }
+  const filtered = librarySongs.filter(s => {
+    return (s.title && s.title.toLowerCase().includes(query)) ||
+           (s.artist && s.artist.toLowerCase().includes(query)) ||
+           (s.album && s.album.toLowerCase().includes(query)) ||
+           (s.filename && s.filename.toLowerCase().includes(query));
+  });
+  renderSongList(filtered);
+});
+
+// Load Cached Song by ID
+async function loadCachedSongById(songId) {
+  statusBox.style.display = 'block';
+  statusText.textContent = `Loading cached chords for song...`;
+  progressBar.style.width = '60%';
+
+  try {
+    const res = await fetch(`/api/songs/${songId}`);
+    if (!res.ok) throw new Error("Could not load song");
+    const data = await res.json();
+    progressBar.style.width = '100%';
+    await new Promise(r => setTimeout(r, 150));
+    statusBox.style.display = 'none';
+
+    loadSongIntoWorkspace(data);
+  } catch (e) {
+    statusText.textContent = 'Error loading song: ' + e.message;
+    progressBar.style.backgroundColor = '#ef4444';
+  }
+}
+
+// Load Song into Workspace
+function loadSongIntoWorkspace(songData) {
+  currentSong = songData;
+
+  // Set audio source (LAN streamable URL)
+  if (songData.audio_url) {
+    nativeAudio.src = songData.audio_url;
+  }
+
+  // Populate Modern Header & Metadata
+  const meta = songData.metadata || {};
+  document.getElementById('meta-title').textContent = meta.title || songData.filename || 'Untitled';
+  document.getElementById('meta-artist').textContent = meta.artist || 'Unknown Artist';
+
+  const albumEl = document.getElementById('meta-album');
+  const dotEl = document.getElementById('meta-album-dot');
+  if (meta.album && meta.album !== 'Unknown Album') {
+    albumEl.textContent = meta.album;
+    albumEl.style.display = 'inline';
+    if (dotEl) dotEl.style.display = 'inline';
+  } else {
+    albumEl.style.display = 'none';
+    if (dotEl) dotEl.style.display = 'none';
+  }
+
+  document.getElementById('meta-key').textContent = songData.key || '--';
+  document.getElementById('meta-bpm').textContent = songData.bpm || '--';
+  document.getElementById('meta-duration').textContent = formatTime(songData.duration);
+  document.getElementById('meta-format').textContent = `${meta.format || 'AUDIO'}${meta.bitrate ? ' (' + meta.bitrate + ')' : ''}`;
+  document.getElementById('meta-size').textContent = meta.file_size_mb ? `${meta.file_size_mb} MB` : '--';
+
+  const saveInd = document.getElementById('save-indicator');
+  if (saveInd) {
+    saveInd.textContent = "✓ Saved to disk";
+    saveInd.className = "save-indicator saved";
+  }
+  const saveStat = document.getElementById('save-status');
+  if (saveStat) {
+    saveStat.textContent = "✓ All changes saved to disk";
+  }
+
+  timeDisplay.textContent = `0:00 / ${formatTime(songData.duration)}`;
+  seekSlider.value = 0;
+
+  // Render Bars & Outputs
+  playerSection.style.display = 'flex';
+  renderInteractiveChart();
+  updateTextOutputs();
+
+  // Highlight active in sidebar
+  document.querySelectorAll('.song-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.songId === songData.song_id);
+  });
+}
+
+// Debounced Auto-Save for Lyrics
+let autoSaveTimer = null;
+function triggerAutoSave() {
+  if (!currentSong || !currentSong.song_id) return;
+  const saveInd = document.getElementById('save-indicator');
+  const saveStat = document.getElementById('save-status');
+  if (saveInd) {
+    saveInd.textContent = "⏳ Saving...";
+    saveInd.className = "save-indicator saving";
+  }
+  if (saveStat) saveStat.textContent = "Saving changes...";
+
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(async () => {
+    try {
+      await fetch(`/api/songs/${currentSong.song_id}/update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bars: currentSong.bars })
+      });
+      if (saveInd) {
+        saveInd.textContent = "✓ Saved to disk";
+        saveInd.className = "save-indicator saved";
+      }
+      if (saveStat) saveStat.textContent = "✓ All changes saved to disk";
+    } catch(e) {
+      if (saveInd) {
+        saveInd.textContent = "⚠ Save error";
+        saveInd.className = "save-indicator saving";
+      }
+    }
+  }, 500);
+}
+
+function renderInteractiveChart() {
+  barsChart.innerHTML = '';
+  const bars = currentSong.bars || [];
+
+  for (let i = 0; i < bars.length; i += 4) {
+    const lineDiv = document.createElement('div');
+    lineDiv.className = 'bar-line';
+    lineDiv.id = `line-${Math.floor(i / 4)}`;
+
+    for (let j = 0; j < 4; j++) {
+      const idx = i + j;
+      if (idx >= bars.length) break;
+      const bar = bars[idx];
+
+      const barEl = document.createElement('div');
+      barEl.className = 'bar-block';
+      barEl.id = `bar-${idx}`;
+      barEl.dataset.time = bar.start;
+
+      const chordLabel = bar.chords && bar.chords.length ? bar.chords.join(' &nbsp; ') : '—';
+
+      barEl.innerHTML = `
+        <div class="bar-header">
+          <span>Bar ${bar.index}</span>
+          <span>${formatTime(bar.start)}</span>
+        </div>
+        <div class="chord-display">${chordLabel}</div>
+        <input type="text" class="lyric-input" placeholder="[lyrics here]" value="${bar.lyrics || ''}" data-bar-idx="${idx}">
+      `;
+
+      barEl.addEventListener('click', (e) => {
+        if (e.target.tagName !== 'INPUT') {
+          seekTo(bar.start);
+        }
+      });
+
+      const input = barEl.querySelector('.lyric-input');
+      input.addEventListener('input', (e) => {
+        bar.lyrics = e.target.value;
+        updateTextOutputs();
+        triggerAutoSave();
+      });
+
+      lineDiv.appendChild(barEl);
+    }
+
+    barsChart.appendChild(lineDiv);
+  }
+}
+
+function updateTextOutputs() {
+  if (!currentSong) return;
+  const bars = currentSong.bars || [];
+
+  // 1. Ultimate Guitar Tab Format
+  let ugText = `[Estimated Key: ${currentSong.key} | BPM: ${currentSong.bpm}]\n\n`;
+  for (let i = 0; i < bars.length; i += 4) {
+    let chordLine = '';
+    let lyricLine = '';
+
+    for (let j = 0; j < 4; j++) {
+      const idx = i + j;
+      if (idx >= bars.length) break;
+      const bar = bars[idx];
+
+      const chordStr = bar.chords ? bar.chords.join(' ') : '';
+      const lyricStr = bar.lyrics || '';
+      const slotWidth = Math.max(chordStr.length, lyricStr.length, 12);
+
+      chordLine += chordStr.padEnd(slotWidth) + ' | ';
+      lyricLine += lyricStr.padEnd(slotWidth) + ' | ';
+    }
+
+    ugText += chordLine.trimEnd() + '\n' + lyricLine.trimEnd() + '\n\n';
+  }
+
+  // 2. ChordPro Format
+  let chordProText = `{title: ${currentSong.metadata?.title || 'Song'}}\n{key: ${currentSong.key}}\n{tempo: ${currentSong.bpm}}\n\n`;
+  for (const bar of bars) {
+    const chordTag = bar.chords && bar.chords.length ? bar.chords.map(c => `[${c}]`).join(' ') : '';
+    chordProText += `${chordTag} ${bar.lyrics || ''} | `;
+    if (bar.index % 4 === 0) chordProText += '\n';
+  }
+
+  textOutput.dataset.ug = ugText;
+  textOutput.dataset.chordpro = chordProText;
+
+  const currentTab = document.querySelector('.tab-btn.active').id;
+  if (currentTab === 'tab-chordpro') {
+    textOutput.value = chordProText;
+  } else {
+    textOutput.value = ugText;
+  }
+}
+
+// Save Now button
+btnSaveLyrics.addEventListener('click', () => {
+  if (!currentSong || !currentSong.song_id) return;
+  triggerAutoSave();
+});
+
+// Tab Switching
+document.getElementById('tab-interactive').addEventListener('click', () => {
+  setActiveTab('tab-interactive');
+  document.getElementById('view-interactive').style.display = 'block';
+  document.getElementById('view-text').style.display = 'none';
+});
+
+document.getElementById('tab-ug-text').addEventListener('click', () => {
+  setActiveTab('tab-ug-text');
+  document.getElementById('view-interactive').style.display = 'none';
+  document.getElementById('view-text').style.display = 'block';
+  textOutput.value = textOutput.dataset.ug || '';
+});
+
+document.getElementById('tab-chordpro').addEventListener('click', () => {
+  setActiveTab('tab-chordpro');
+  document.getElementById('view-interactive').style.display = 'none';
+  document.getElementById('view-text').style.display = 'block';
+  textOutput.value = textOutput.dataset.chordpro || '';
+});
+
+function setActiveTab(id) {
+  document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// Audio Playback Sync
+playPauseBtn.addEventListener('click', () => {
+  if (nativeAudio.paused) {
+    nativeAudio.play().then(() => {
+      playPauseBtn.textContent = '⏸ Pause';
+    }).catch(err => {
+      console.error("Audio playback error:", err);
+      playPauseBtn.textContent = '▶ Play';
+      alert("Browser playback error: " + err.message);
+    });
+  } else {
+    nativeAudio.pause();
+    playPauseBtn.textContent = '▶ Play';
+  }
+});
+
+nativeAudio.addEventListener('timeupdate', () => {
+  const current = nativeAudio.currentTime;
+  const total = currentSong?.duration || nativeAudio.duration || 1;
+  timeDisplay.textContent = `${formatTime(current)} / ${formatTime(total)}`;
+  seekSlider.value = (current / total) * 100;
+
+  const bars = currentSong?.bars || [];
+  for (let i = 0; i < bars.length; i++) {
+    const bar = bars[i];
+    const el = document.getElementById(`bar-${i}`);
+    const lineEl = document.getElementById(`line-${Math.floor(i / 4)}`);
+
+    if (current >= bar.start && current < bar.end) {
+      if (el) el.classList.add('active-beat');
+      if (lineEl) lineEl.classList.add('playing');
+    } else {
+      if (el) el.classList.remove('active-beat');
+      if (lineEl && !(current >= bars[Math.floor(i / 4) * 4].start && current < bars[Math.min(bars.length - 1, Math.floor(i / 4) * 4 + 3)].end)) {
+        lineEl.classList.remove('playing');
+      }
+    }
+  }
+});
+
+nativeAudio.addEventListener('ended', () => {
+  playPauseBtn.textContent = '▶ Play';
+});
+
+seekSlider.addEventListener('input', (e) => {
+  const total = currentSong?.duration || nativeAudio.duration || 1;
+  seekTo((e.target.value / 100) * total);
+});
+
+function seekTo(targetTime) {
+  nativeAudio.currentTime = targetTime;
+}
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+function escapeHtml(str) {
+  return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Copy Chart
+document.getElementById('btn-copy').addEventListener('click', () => {
+  const text = textOutput.value || textOutput.dataset.ug;
+  navigator.clipboard.writeText(text).then(() => {
+    const orig = document.getElementById('btn-copy').textContent;
+    document.getElementById('btn-copy').textContent = '✅ Copied!';
+    setTimeout(() => { document.getElementById('btn-copy').textContent = orig; }, 1800);
+  });
+});
+
+// JSON Export
+document.getElementById('btn-export-json').addEventListener('click', () => {
+  if (!currentSong) return;
+  const blob = new Blob([JSON.stringify(currentSong, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${currentSong.metadata?.title || 'chords'}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+</script>
+</body>
+</html>
