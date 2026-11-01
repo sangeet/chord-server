@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# chord-server: CLI controller for Offline Chord Finder & Song Library
+# Powered by systemd user daemon with fallback to process management
+#
+# Commands:
+#   chord-server start     # Start the server daemon
+#   chord-server stop      # Stop the server
+#   chord-server restart   # Restart the server
+#   chord-server status    # View status, PID, and LAN URLs (PC & Tablet)
+#   chord-server logs      # Stream live server logs
+#   chord-server enable    # Auto-start server on computer boot
+#   chord-server disable   # Disable auto-start on computer boot
+# ==============================================================================
+
+SERVICE_NAME="chord-finder.service"
+PORT=8080
+
+get_lan_ip() {
+  python3 -c "
+import socket
+try:
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(0.2)
+    s.connect(('10.254.254.254', 1))
+    print(s.getsockname()[0])
+    s.close()
+except:
+    print('127.0.0.1')
+" 2>/dev/null || echo "127.0.0.1"
+}
+
+is_active() {
+  systemctl --user is-active --quiet "$SERVICE_NAME"
+}
+
+start_server() {
+  if is_active; then
+    echo "⚠️  Server is already running."
+    status_server
+    return 0
+  fi
+
+  echo "🚀 Starting Offline Chord Finder & Song Library..."
+  systemctl --user start "$SERVICE_NAME"
+
+  # Health check
+  local count=0
+  while [ $count -lt 15 ]; do
+    sleep 0.5
+    if curl -s -o /dev/null -w "%{http_code}" "http://localhost:$PORT/" 2>/dev/null | grep -q "200"; then
+      echo "✅ Server started successfully!"
+      status_server
+      return 0
+    fi
+    count=$((count + 1))
+  done
+
+  if is_active; then
+    echo "✅ Server started and warming up models."
+    status_server
+  else
+    echo "❌ Failed to start server. Recent logs:"
+    journalctl --user-unit="$SERVICE_NAME" -n 15 --no-pager
+    return 1
+  fi
+}
+
+stop_server() {
+  if ! is_active; then
+    echo "ℹ️  Server is not running."
+    return 0
+  fi
+
+  echo "🛑 Stopping Offline Chord Finder..."
+  systemctl --user stop "$SERVICE_NAME"
+  # Clean up any lingering sockets if needed
+  fuser -k $PORT/tcp 2>/dev/null
+  echo "✅ Server stopped."
+}
+
+restart_server() {
+  echo "🔄 Restarting Offline Chord Finder..."
+  systemctl --user restart "$SERVICE_NAME"
+  sleep 1.5
+  status_server
+}
+
+status_server() {
+  local lan_ip
+  lan_ip=$(get_lan_ip)
+  local pid
+  pid=$(systemctl --user show "$SERVICE_NAME" --property=MainPID --value 2>/dev/null)
+
+  echo ""
+  echo "================================================================="
+  echo "🎵 OFFLINE CHORD FINDER & SONG LIBRARY"
+  echo "================================================================="
+  if is_active; then
+    echo "🟢 Status:     RUNNING (PID: $pid)"
+    echo "💻 PC Browser: http://localhost:$PORT"
+    echo "📱 Tablet/LAN: http://$lan_ip:$PORT"
+    echo "🔧 Service:    systemd --user ($SERVICE_NAME)"
+  else
+    echo "🔴 Status:     STOPPED"
+    echo "💡 Start with: chord-server start"
+  fi
+  echo "================================================================="
+  echo ""
+}
+
+show_logs() {
+  echo "Streaming logs for $SERVICE_NAME (Press Ctrl+C to exit)..."
+  journalctl --user-unit="$SERVICE_NAME" -f -n 50
+}
+
+enable_boot() {
+  systemctl --user enable "$SERVICE_NAME"
+  echo "✅ Server configured to auto-start on login."
+}
+
+disable_boot() {
+  systemctl --user disable "$SERVICE_NAME"
+  echo "✅ Server auto-start disabled."
+}
+
+case "$1" in
+  start)
+    start_server
+    ;;
+  stop)
+    stop_server
+    ;;
+  restart)
+    restart_server
+    ;;
+  status)
+    status_server
+    ;;
+  logs)
+    show_logs
+    ;;
+  enable)
+    enable_boot
+    ;;
+  disable)
+    disable_boot
+    ;;
+  *)
+    echo "Usage: chord-server {start|stop|restart|status|logs|enable|disable}"
+    echo ""
+    echo "Commands:"
+    echo "  start    - Start the server daemon"
+    echo "  stop     - Stop the server"
+    echo "  restart  - Restart the server"
+    echo "  status   - View status, PID, and LAN URLs (PC & Tablet)"
+    echo "  logs     - Stream live server logs"
+    echo "  enable   - Auto-start server when your user logs in"
+    echo "  disable  - Disable auto-start on login"
+    exit 1
+    ;;
+esac

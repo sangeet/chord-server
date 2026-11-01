@@ -52,7 +52,9 @@ def get_lan_ip():
 LAN_IP = get_lan_ip()
 
 @app.get("/", response_class=HTMLResponse)
+@app.head("/", response_class=HTMLResponse)
 @app.get("/index.html", response_class=HTMLResponse)
+@app.head("/index.html", response_class=HTMLResponse)
 async def get_index():
     with open(os.path.join(BASE_DIR, "index.html"), "r", encoding="utf-8") as f:
         return f.read()
