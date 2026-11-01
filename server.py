@@ -97,6 +97,42 @@ async def update_song_endpoint(song_id: str, payload: dict = Body(...)):
         raise HTTPException(status_code=404, detail="Song not found")
     return JSONResponse(updated)
 
+@app.post("/api/songs/{song_id}/transcribe_lyrics")
+async def transcribe_lyrics_endpoint(song_id: str, payload: dict = Body(default={})):
+    """Transcribe lyrics using offline faster-whisper and map words to musical bars."""
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found")
+
+    audio_path, _ = lm.get_streamable_audio_path(song_id)
+    if not audio_path or not os.path.exists(audio_path):
+        raise HTTPException(status_code=404, detail="Audio file not found")
+
+    model_size = payload.get("model_size", "base")
+    language = payload.get("language", None)
+    vad_filter = payload.get("vad_filter", False)
+
+    try:
+        import lyrics_transcriber
+        print(f"🎤 Transcribing lyrics for {song_id} using Whisper ({model_size}, lang={language}, vad={vad_filter})...")
+        res = lyrics_transcriber.transcribe_and_align_lyrics(
+            audio_path=audio_path,
+            bars=song_data["bars"],
+            model_size=model_size,
+            language=language,
+            vad_filter=vad_filter
+        )
+        updated = lm.update_song_data(song_id, {
+            "bars": res["bars"],
+            "full_transcript": res["full_transcript"],
+            "lyrics_language": res["detected_language"]
+        })
+        return JSONResponse(updated or song_data)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse({"error": str(e)}, status_code=500)
+
 @app.post("/api/analyze")
 async def analyze_file_endpoint(
     audio: UploadFile = File(...),

@@ -255,8 +255,7 @@ def update_song_data(song_id, update_fields):
         data = json.load(f)
 
     for k, v in update_fields.items():
-        if k in ("bars", "lyrics", "key", "bpm"):
-            data[k] = v
+        data[k] = v
 
     data["updated_at"] = datetime.now().isoformat()
 

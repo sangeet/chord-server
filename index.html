@@ -648,8 +648,8 @@
       <div class="card player-section" id="player-section">
         <!-- Modern Song Header & Full Metadata -->
         <div class="song-header-card" id="song-header-card">
-          <div class="song-header-top">
-            <div class="song-identity">
+          <div class="song-header-top" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
+            <div class="song-identity" style="flex: 1; min-width: 260px;">
               <div class="song-title-row">
                 <h2 class="song-main-title" id="meta-title">--</h2>
                 <span class="save-indicator saved" id="save-indicator">✓ Saved to disk</span>
@@ -659,6 +659,11 @@
                 <span class="meta-dot" id="meta-album-dot">•</span>
                 <span class="song-album" id="meta-album">Unknown Album</span>
               </div>
+            </div>
+            <div class="header-actions" style="display: flex; gap: 0.5rem; align-items: center;">
+              <button class="btn btn-secondary" id="btn-transcribe-lyrics" title="Transcribe and align lyrics offline using Whisper" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(139, 92, 246, 0.4); background: rgba(139, 92, 246, 0.1); color: #c4b5fd;">
+                <span id="transcribe-icon">✨</span> <span id="transcribe-btn-text">Auto-Transcribe Lyrics</span>
+              </button>
             </div>
           </div>
 
@@ -754,6 +759,9 @@ const searchLibraryInput = document.getElementById('search-library');
 const libraryCount = document.getElementById('library-count');
 const btnSaveLyrics = document.getElementById('btn-save-lyrics');
 const saveStatus = document.getElementById('save-status');
+const btnTranscribeLyrics = document.getElementById('btn-transcribe-lyrics');
+const transcribeIcon = document.getElementById('transcribe-icon');
+const transcribeBtnText = document.getElementById('transcribe-btn-text');
 
 // Init: Fetch LAN Info & Song Library
 fetchLanInfo();
@@ -1146,6 +1154,65 @@ function updateTextOutputs() {
 btnSaveLyrics.addEventListener('click', () => {
   if (!currentSong || !currentSong.song_id) return;
   triggerAutoSave();
+});
+
+// Auto-Transcribe Lyrics with Whisper
+btnTranscribeLyrics.addEventListener('click', async () => {
+  if (!currentSong || !currentSong.song_id) return;
+
+  const originalIcon = transcribeIcon.textContent;
+  const originalText = transcribeBtnText.textContent;
+  btnTranscribeLyrics.disabled = true;
+  transcribeIcon.textContent = '⏳';
+  transcribeBtnText.textContent = 'Transcribing with Whisper...';
+
+  const saveInd = document.getElementById('save-indicator');
+  if (saveInd) {
+    saveInd.textContent = "⏳ Whisper running...";
+    saveInd.className = "save-indicator saving";
+  }
+
+  try {
+    const res = await fetch(`/api/songs/${currentSong.song_id}/transcribe_lyrics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model_size: 'base' })
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || err.error || 'Failed to transcribe lyrics');
+    }
+
+    const updatedSong = await res.json();
+    currentSong.bars = updatedSong.bars;
+    currentSong.full_transcript = updatedSong.full_transcript;
+    currentSong.lyrics_language = updatedSong.lyrics_language;
+
+    // Refresh display
+    renderInteractiveChart();
+    updateTextOutputs();
+
+    if (saveInd) {
+      saveInd.textContent = "✓ Lyrics aligned & saved";
+      saveInd.className = "save-indicator saved";
+    }
+    const saveStat = document.getElementById('save-status');
+    if (saveStat) {
+      saveStat.textContent = `✓ Lyrics auto-transcribed (${updatedSong.lyrics_language ? updatedSong.lyrics_language.toUpperCase() : 'OK'})`;
+    }
+  } catch (err) {
+    console.error('Whisper transcription failed:', err);
+    alert('Whisper transcription error: ' + err.message);
+    if (saveInd) {
+      saveInd.textContent = "⚠ Transcription failed";
+      saveInd.className = "save-indicator saving";
+    }
+  } finally {
+    btnTranscribeLyrics.disabled = false;
+    transcribeIcon.textContent = originalIcon;
+    transcribeBtnText.textContent = originalText;
+  }
 });
 
 // Tab Switching
