@@ -660,9 +660,12 @@
                 <span class="song-album" id="meta-album">Unknown Album</span>
               </div>
             </div>
-            <div class="header-actions" style="display: flex; gap: 0.5rem; align-items: center;">
+            <div class="header-actions" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+              <button class="btn btn-secondary" id="btn-open-align-modal" title="Paste official lyrics and auto-align timestamps to chords" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.12); color: #6ee7b7;">
+                <span>📝</span> <span>Paste Official Lyrics & Align</span>
+              </button>
               <button class="btn btn-secondary" id="btn-transcribe-lyrics" title="Transcribe and align lyrics offline using Whisper" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(139, 92, 246, 0.4); background: rgba(139, 92, 246, 0.1); color: #c4b5fd;">
-                <span id="transcribe-icon">✨</span> <span id="transcribe-btn-text">Auto-Transcribe Lyrics</span>
+                <span id="transcribe-icon">✨</span> <span id="transcribe-btn-text">Auto-Transcribe</span>
               </button>
             </div>
           </div>
@@ -729,8 +732,44 @@
             <button class="btn btn-secondary" id="btn-export-json">💾 Download JSON</button>
           </div>
         </div>
+  <!-- Modal: Paste Official Lyrics & Forced Alignment -->
+  <div id="lyrics-align-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); z-index: 1000; align-items: center; justify-content: center; padding: 1.5rem;">
+    <div style="background: #15191f; border: 1px solid var(--card-border); border-radius: 10px; max-width: 680px; width: 100%; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--card-border); padding-bottom: 0.75rem;">
+        <h3 style="margin: 0; font-size: 1.15rem; color: #fff;">📝 Paste Official Lyrics & Auto-Align</h3>
+        <button id="close-align-modal-btn" style="background: transparent; border: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer;">&times;</button>
       </div>
-    </main>
+
+      <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">
+        Paste the official lyrics in <strong>Hindi / Devanagari</strong> or <strong>English / Hinglish</strong>. The model will run offline forced alignment against the audio track and slot each word directly into the matching musical bar.
+      </p>
+
+      <div style="display: flex; gap: 1rem; align-items: center; font-size: 0.85rem;">
+        <label style="color: var(--text-muted);">Language:</label>
+        <select id="align-lang-select" style="background: #0d0f12; border: 1px solid var(--card-border); color: #fff; padding: 0.3rem 0.6rem; border-radius: 5px; font-size: 0.85rem;">
+          <option value="auto">Auto-Detect</option>
+          <option value="hi" selected>Hindi (हिन्दी / Devanagari)</option>
+          <option value="en">English / Latin / Hinglish</option>
+          <option value="ur">Urdu</option>
+          <option value="bn">Bengali</option>
+          <option value="ta">Tamil</option>
+          <option value="te">Telugu</option>
+        </select>
+      </div>
+
+      <textarea id="official-lyrics-input" placeholder="Paste your official song lyrics here...
+e.g.
+ऐ हैरते आशिक़ी जगा मत
+पैरों से ज़मीं ज़मीं लगा मत
+" style="width: 100%; min-height: 220px; background: #0d0f12; border: 1px solid var(--card-border); border-radius: 6px; color: #fff; font-family: inherit; font-size: 0.92rem; padding: 0.9rem; line-height: 1.5; resize: vertical; outline: none;"></textarea>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; border-top: 1px solid var(--card-border); padding-top: 0.75rem;">
+        <button class="btn btn-secondary" id="cancel-align-btn">Cancel</button>
+        <button class="btn btn-success" id="submit-align-btn" style="background: #10b981; color: #042f2e;">
+          <span id="align-submit-icon">🎯</span> <span id="align-submit-text">Align to Music</span>
+        </button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -762,6 +801,17 @@ const saveStatus = document.getElementById('save-status');
 const btnTranscribeLyrics = document.getElementById('btn-transcribe-lyrics');
 const transcribeIcon = document.getElementById('transcribe-icon');
 const transcribeBtnText = document.getElementById('transcribe-btn-text');
+
+// Modal Elements
+const lyricsAlignModal = document.getElementById('lyrics-align-modal');
+const btnOpenAlignModal = document.getElementById('btn-open-align-modal');
+const closeAlignModalBtn = document.getElementById('close-align-modal-btn');
+const cancelAlignBtn = document.getElementById('cancel-align-btn');
+const submitAlignBtn = document.getElementById('submit-align-btn');
+const alignSubmitIcon = document.getElementById('align-submit-icon');
+const alignSubmitText = document.getElementById('align-submit-text');
+const officialLyricsInput = document.getElementById('official-lyrics-input');
+const alignLangSelect = document.getElementById('align-lang-select');
 
 // Init: Fetch LAN Info & Song Library
 fetchLanInfo();
@@ -1209,9 +1259,92 @@ btnTranscribeLyrics.addEventListener('click', async () => {
       saveInd.className = "save-indicator saving";
     }
   } finally {
-    btnTranscribeLyrics.disabled = false;
-    transcribeIcon.textContent = originalIcon;
-    transcribeBtnText.textContent = originalText;
+// Modal Open & Close Listeners
+btnOpenAlignModal.addEventListener('click', () => {
+  if (!currentSong || !currentSong.song_id) return;
+  // Pre-fill existing transcript if present
+  if (currentSong.official_lyrics) {
+    officialLyricsInput.value = currentSong.official_lyrics;
+  }
+  lyricsAlignModal.style.display = 'flex';
+  officialLyricsInput.focus();
+});
+
+closeAlignModalBtn.addEventListener('click', () => {
+  lyricsAlignModal.style.display = 'none';
+});
+
+cancelAlignBtn.addEventListener('click', () => {
+  lyricsAlignModal.style.display = 'none';
+});
+
+// Submit Forced Alignment on Official Lyrics
+submitAlignBtn.addEventListener('click', async () => {
+  if (!currentSong || !currentSong.song_id) return;
+
+  const lyricsText = officialLyricsInput.value.trim();
+  if (!lyricsText) {
+    alert("Please enter or paste your lyrics first.");
+    return;
+  }
+
+  const selectedLang = alignLangSelect.value === 'auto' ? null : alignLangSelect.value;
+  submitAlignBtn.disabled = true;
+  alignSubmitIcon.textContent = '⏳';
+  alignSubmitText.textContent = 'Aligning to audio (Forced Alignment)...';
+
+  const saveInd = document.getElementById('save-indicator');
+  if (saveInd) {
+    saveInd.textContent = "⏳ Aligning lyrics...";
+    saveInd.className = "save-indicator saving";
+  }
+
+  try {
+    const res = await fetch(`/api/songs/${currentSong.song_id}/align_lyrics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        lyrics: lyricsText,
+        language: selectedLang,
+        model_size: 'base'
+      })
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || err.error || 'Forced alignment failed');
+    }
+
+    const updatedSong = await res.json();
+    currentSong.bars = updatedSong.bars;
+    currentSong.official_lyrics = updatedSong.official_lyrics;
+    currentSong.full_transcript = updatedSong.full_transcript;
+
+    // Refresh display
+    renderInteractiveChart();
+    updateTextOutputs();
+
+    lyricsAlignModal.style.display = 'none';
+
+    if (saveInd) {
+      saveInd.textContent = "✓ Official lyrics aligned";
+      saveInd.className = "save-indicator saved";
+    }
+    const saveStat = document.getElementById('save-status');
+    if (saveStat) {
+      saveStat.textContent = "✓ Official lyrics synchronized with audio bars";
+    }
+  } catch (err) {
+    console.error('Alignment failed:', err);
+    alert('Forced alignment error: ' + err.message);
+    if (saveInd) {
+      saveInd.textContent = "⚠ Alignment failed";
+      saveInd.className = "save-indicator saving";
+    }
+  } finally {
+    submitAlignBtn.disabled = false;
+    alignSubmitIcon.textContent = '🎯';
+    alignSubmitText.textContent = 'Align to Music';
   }
 });
 

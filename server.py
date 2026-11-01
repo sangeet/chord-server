@@ -135,6 +135,46 @@ async def transcribe_lyrics_endpoint(song_id: str, payload: dict = Body(default=
         traceback.print_exc()
         return JSONResponse({"error": str(e)}, status_code=500)
 
+@app.post("/api/songs/{song_id}/align_lyrics")
+async def align_lyrics_endpoint(song_id: str, payload: dict = Body(...)):
+    """Force-align user-provided official lyrics to audio timestamps using stable-whisper."""
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found")
+
+    audio_path, _ = lm.get_streamable_audio_path(song_id)
+    if not audio_path or not os.path.exists(audio_path):
+        raise HTTPException(status_code=404, detail="Audio file not found")
+
+    lyrics_text = payload.get("lyrics", "").strip()
+    if not lyrics_text:
+        raise HTTPException(status_code=400, detail="No lyrics provided")
+
+    language = payload.get("language", None)
+    model_size = payload.get("model_size", "base")
+
+    try:
+        import lyrics_transcriber
+        print(f"🎯 Running forced alignment for song {song_id} on provided lyrics...")
+        res = lyrics_transcriber.force_align_official_lyrics(
+            audio_path=audio_path,
+            bars=song_data["bars"],
+            official_lyrics_text=lyrics_text,
+            language=language,
+            model_size=model_size
+        )
+        updated = lm.update_song_data(song_id, {
+            "bars": res["bars"],
+            "official_lyrics": lyrics_text,
+            "full_transcript": lyrics_text,
+            "lyrics_aligned": True
+        })
+        return JSONResponse(updated or song_data)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse({"error": str(e)}, status_code=500)
+
 @app.post("/api/analyze")
 async def analyze_file_endpoint(
     audio: UploadFile = File(...),

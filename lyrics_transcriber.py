@@ -114,3 +114,74 @@ def transcribe_and_align_lyrics(audio_path, bars, model_size="base", language=No
         "language_prob": round(info.language_probability, 2),
         "words_count": len(words)
     }
+
+_stable_whisper_model = None
+
+def get_stable_whisper_model(model_size="base"):
+    """Lazy-load PyTorch Whisper model for forced alignment."""
+    global _stable_whisper_model
+    if _stable_whisper_model is None:
+        import stable_whisper
+        print(f"Loading stable-whisper '{model_size}' model for forced alignment on CPU...")
+        _stable_whisper_model = stable_whisper.load_model(model_size, device="cpu")
+        print("stable-whisper model ready.")
+    return _stable_whisper_model
+
+def force_align_official_lyrics(audio_path, bars, official_lyrics_text, language=None, model_size="base"):
+    """
+    Takes official user lyrics, runs acoustic forced alignment against audio,
+    and slots each official word into the exact musical bar.
+    """
+    if not official_lyrics_text or not official_lyrics_text.strip():
+        raise ValueError("Official lyrics text is empty.")
+
+    cleaned_text = official_lyrics_text.strip()
+    model = get_stable_whisper_model(model_size)
+
+    # 1. Decode audio to 16kHz float32 NumPy array (bypassing ffmpeg binary)
+    audio_arr = load_audio_mono_16k(audio_path)
+
+    print(f"🎯 Running forced alignment on {len(cleaned_text.split())} official words...")
+    res = model.align(audio_arr, cleaned_text, language=language)
+
+    aligned_words = []
+    for segment in res.segments:
+        if segment.words:
+            for w in segment.words:
+                w_text = clean_word(w.word)
+                if w_text:
+                    aligned_words.append({
+                        "word": w_text,
+                        "start": w.start,
+                        "end": w.end
+                    })
+
+    print(f"✅ Successfully aligned {len(aligned_words)} words to audio timeline.")
+
+    # 2. Map aligned words to bars
+    bar_words = {b['index']: [] for b in bars}
+    for w in aligned_words:
+        w_mid = (w['start'] + w['end']) / 2.0
+        matched = False
+        for b in bars:
+            if b['start'] <= w_mid < b['end']:
+                bar_words[b['index']].append(w['word'])
+                matched = True
+                break
+
+        if not matched and bars:
+            closest_bar = min(bars, key=lambda b: min(abs(b['start'] - w_mid), abs(b['end'] - w_mid)))
+            bar_words[closest_bar['index']].append(w['word'])
+
+    for b in bars:
+        joined = " ".join(bar_words.get(b['index'], []))
+        if joined:
+            b['lyrics'] = joined
+
+    return {
+        "bars": bars,
+        "full_transcript": cleaned_text,
+        "words_count": len(aligned_words),
+        "aligned_words": aligned_words
+    }
+
