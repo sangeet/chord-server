@@ -1181,45 +1181,84 @@ function renderInteractiveChart() {
 function updateTextOutputs() {
   if (!currentSong) return;
   const bars = currentSong.bars || [];
+  const meta = currentSong.metadata || {};
 
-  // 1. Ultimate Guitar Tab Format
-  let ugText = `[Estimated Key: ${currentSong.key} | BPM: ${currentSong.bpm}]\n\n`;
+  // 1. Authentic Ultimate Guitar Chord Chart Format
+  // Header section matching UG standards
+  let ugText = '';
+  if (meta.title || currentSong.filename) {
+    ugText += `${meta.title || currentSong.filename} - Chords\n`;
+  }
+  if (meta.artist) {
+    ugText += `by ${meta.artist}\n`;
+  }
+  ugText += `Key: ${currentSong.key || 'D'} | Tempo: ${currentSong.bpm || '--'} BPM | Tuning: Standard (E A D G B E)\n\n`;
+
+  // Build natural chord-over-lyric phrases (without '|' pipe characters)
   for (let i = 0; i < bars.length; i += 4) {
+    // Collect up to 4 bars to form a musical phrase / line
+    const chunkBars = [];
+    for (let j = 0; j < 4; j++) {
+      const idx = i + j;
+      if (idx < bars.length) {
+        chunkBars.push(bars[idx]);
+      }
+    }
+
+    // Skip groups that have neither lyrics nor chords
+    const hasAnyContent = chunkBars.some(b => (b.chords && b.chords.length) || (b.lyrics && b.lyrics.trim()));
+    if (!hasAnyContent) continue;
+
     let chordLine = '';
     let lyricLine = '';
 
-    for (let j = 0; j < 4; j++) {
-      const idx = i + j;
-      if (idx >= bars.length) break;
-      const bar = bars[idx];
+    for (const bar of chunkBars) {
+      const barChords = bar.chords && bar.chords.length ? bar.chords.join('   ') : '';
+      const barLyrics = bar.lyrics ? bar.lyrics.trim() : '';
 
-      const chordStr = bar.chords ? bar.chords.join(' ') : '';
-      const lyricStr = bar.lyrics || '';
-      const slotWidth = Math.max(chordStr.length, lyricStr.length, 12);
+      if (!barChords && !barLyrics) continue;
 
-      chordLine += chordStr.padEnd(slotWidth) + ' | ';
-      lyricLine += lyricStr.padEnd(slotWidth) + ' | ';
+      // Position chords precisely above the starting word of this musical bar
+      const width = Math.max(barChords.length, barLyrics.length);
+      const paddedChords = barChords.padEnd(width + 2, ' ');
+      const paddedLyrics = barLyrics.padEnd(width + 2, ' ');
+
+      chordLine += paddedChords;
+      lyricLine += paddedLyrics;
     }
 
-    ugText += chordLine.trimEnd() + '\n' + lyricLine.trimEnd() + '\n\n';
+    if (chordLine.trim() || lyricLine.trim()) {
+      if (chordLine.trim()) {
+        ugText += chordLine.trimEnd() + '\n';
+      }
+      if (lyricLine.trim()) {
+        ugText += lyricLine.trimEnd() + '\n';
+      }
+      ugText += '\n';
+    }
   }
 
   // 2. ChordPro Format
-  let chordProText = `{title: ${currentSong.metadata?.title || 'Song'}}\n{key: ${currentSong.key}}\n{tempo: ${currentSong.bpm}}\n\n`;
+  let chordProText = `{title: ${meta.title || currentSong.filename || 'Song'}}\n{key: ${currentSong.key || ''}}\n{tempo: ${currentSong.bpm || ''}}\n\n`;
   for (const bar of bars) {
     const chordTag = bar.chords && bar.chords.length ? bar.chords.map(c => `[${c}]`).join(' ') : '';
-    chordProText += `${chordTag} ${bar.lyrics || ''} | `;
-    if (bar.index % 4 === 0) chordProText += '\n';
+    const lyricStr = bar.lyrics ? bar.lyrics.trim() : '';
+    if (chordTag || lyricStr) {
+      chordProText += `${chordTag} ${lyricStr} `;
+    }
+    if (bar.index % 4 === 0 && (chordTag || lyricStr)) {
+      chordProText += '\n';
+    }
   }
 
-  textOutput.dataset.ug = ugText;
-  textOutput.dataset.chordpro = chordProText;
+  textOutput.dataset.ug = ugText.trim();
+  textOutput.dataset.chordpro = chordProText.trim();
 
   const currentTab = document.querySelector('.tab-btn.active').id;
   if (currentTab === 'tab-chordpro') {
-    textOutput.value = chordProText;
+    textOutput.value = textOutput.dataset.chordpro || '';
   } else {
-    textOutput.value = ugText;
+    textOutput.value = textOutput.dataset.ug || '';
   }
 }
 
