@@ -732,6 +732,10 @@
             <button class="btn btn-secondary" id="btn-export-json">💾 Download JSON</button>
           </div>
         </div>
+      </div>
+    </main>
+  </div>
+
   <!-- Modal: Paste Official Lyrics & Forced Alignment -->
   <div id="lyrics-align-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); z-index: 1000; align-items: center; justify-content: center; padding: 1.5rem;">
     <div style="background: #15191f; border: 1px solid var(--card-border); border-radius: 10px; max-width: 680px; width: 100%; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);">
@@ -1259,6 +1263,12 @@ btnTranscribeLyrics.addEventListener('click', async () => {
       saveInd.className = "save-indicator saving";
     }
   } finally {
+    btnTranscribeLyrics.disabled = false;
+    transcribeIcon.textContent = originalIcon;
+    transcribeBtnText.textContent = originalText;
+  }
+});
+
 // Modal Open & Close Listeners
 btnOpenAlignModal.addEventListener('click', () => {
   if (!currentSong || !currentSong.song_id) return;
