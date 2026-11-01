@@ -767,11 +767,30 @@ e.g.
 पैरों से ज़मीं ज़मीं लगा मत
 " style="width: 100%; min-height: 220px; background: #0d0f12; border: 1px solid var(--card-border); border-radius: 6px; color: #fff; font-family: inherit; font-size: 0.92rem; padding: 0.9rem; line-height: 1.5; resize: vertical; outline: none;"></textarea>
 
-      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; border-top: 1px solid var(--card-border); padding-top: 0.75rem;">
-        <button class="btn btn-secondary" id="cancel-align-btn">Cancel</button>
-        <button class="btn btn-success" id="submit-align-btn" style="background: #10b981; color: #042f2e;">
-          <span id="align-submit-icon">🎯</span> <span id="align-submit-text">Align to Music</span>
-        </button>
+      <!-- Live Progress & Status Display -->
+      <div id="align-progress-box" style="display: none; background: #0d0f12; border: 1px solid var(--card-border); border-radius: 6px; padding: 0.85rem; font-size: 0.85rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
+          <span id="align-status-title" style="color: #6ee7b7; font-weight: 600;">🎯 Model running forced alignment...</span>
+          <span id="align-timer-display" style="color: var(--text-muted); font-family: var(--font-mono);">0s</span>
+        </div>
+        <div style="width: 100%; height: 6px; background: #1e293b; border-radius: 3px; overflow: hidden;">
+          <div id="align-progress-bar" style="width: 15%; height: 100%; background: #10b981; transition: width 0.3s;"></div>
+        </div>
+        <div id="align-status-detail" style="color: var(--text-muted); font-size: 0.78rem; margin-top: 0.4rem;">
+          Analyzing vocal timeline and matching phonemes. This typically takes ~15–40s on CPU.
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--card-border); padding-top: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+        <div style="font-size: 0.78rem; color: var(--text-muted);">
+          💡 Headings like <code>[Verse]</code> or <code>[Chorus]</code> are automatically filtered so they won't throw off alignment.
+        </div>
+        <div style="display: flex; gap: 0.75rem;">
+          <button class="btn btn-secondary" id="cancel-align-btn">Cancel</button>
+          <button class="btn btn-success" id="submit-align-btn" style="background: #10b981; color: #042f2e;">
+            <span id="align-submit-icon">🎯</span> <span id="align-submit-text">Align to Music</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -1289,6 +1308,7 @@ cancelAlignBtn.addEventListener('click', () => {
 });
 
 // Submit Forced Alignment on Official Lyrics
+let alignTimerInterval = null;
 submitAlignBtn.addEventListener('click', async () => {
   if (!currentSong || !currentSong.song_id) return;
 
@@ -1301,7 +1321,43 @@ submitAlignBtn.addEventListener('click', async () => {
   const selectedLang = alignLangSelect.value === 'auto' ? null : alignLangSelect.value;
   submitAlignBtn.disabled = true;
   alignSubmitIcon.textContent = '⏳';
-  alignSubmitText.textContent = 'Aligning to audio (Forced Alignment)...';
+  alignSubmitText.textContent = 'Aligning to audio...';
+
+  // Show live progress indicator
+  const progressBox = document.getElementById('align-progress-box');
+  const progressBar = document.getElementById('align-progress-bar');
+  const timerDisplay = document.getElementById('align-timer-display');
+  const statusTitle = document.getElementById('align-status-title');
+  const statusDetail = document.getElementById('align-status-detail');
+
+  progressBox.style.display = 'block';
+  progressBar.style.width = '10%';
+  let elapsed = 0;
+  timerDisplay.textContent = '0s';
+
+  clearInterval(alignTimerInterval);
+  alignTimerInterval = setInterval(() => {
+    elapsed += 1;
+    timerDisplay.textContent = `${elapsed}s`;
+
+    if (elapsed < 5) {
+      statusTitle.textContent = "🎯 Preparing audio track & filtering section headings...";
+      statusDetail.textContent = "Stripping [Verse] / [Chorus] markers and decoding vocal audio...";
+      progressBar.style.width = `${10 + elapsed * 5}%`;
+    } else if (elapsed < 15) {
+      statusTitle.textContent = "🧠 Loading offline acoustic aligner model...";
+      statusDetail.textContent = "Calculating cross-attention matrices against audio frames...";
+      progressBar.style.width = `${35 + (elapsed - 5) * 3}%`;
+    } else if (elapsed < 45) {
+      statusTitle.textContent = "🎼 Matching official words to exact timestamps...";
+      statusDetail.textContent = `Acoustic matching in progress (${elapsed}s elapsed). Please keep this modal open...`;
+      progressBar.style.width = `${65 + Math.min(25, (elapsed - 15) * 0.8)}%`;
+    } else {
+      statusTitle.textContent = "✨ Finalizing word boundaries & bar mapping...";
+      statusDetail.textContent = "Almost done! Assigning aligned words to musical bars...";
+      progressBar.style.width = '94%';
+    }
+  }, 1000);
 
   const saveInd = document.getElementById('save-indicator');
   if (saveInd) {
@@ -1325,6 +1381,10 @@ submitAlignBtn.addEventListener('click', async () => {
       throw new Error(err.detail || err.error || 'Forced alignment failed');
     }
 
+    progressBar.style.width = '100%';
+    statusTitle.textContent = "✅ Complete!";
+    statusDetail.textContent = "Lyrics successfully aligned and saved.";
+
     const updatedSong = await res.json();
     currentSong.bars = updatedSong.bars;
     currentSong.official_lyrics = updatedSong.official_lyrics;
@@ -1334,7 +1394,10 @@ submitAlignBtn.addEventListener('click', async () => {
     renderInteractiveChart();
     updateTextOutputs();
 
-    lyricsAlignModal.style.display = 'none';
+    setTimeout(() => {
+      lyricsAlignModal.style.display = 'none';
+      progressBox.style.display = 'none';
+    }, 600);
 
     if (saveInd) {
       saveInd.textContent = "✓ Official lyrics aligned";
@@ -1342,7 +1405,7 @@ submitAlignBtn.addEventListener('click', async () => {
     }
     const saveStat = document.getElementById('save-status');
     if (saveStat) {
-      saveStat.textContent = "✓ Official lyrics synchronized with audio bars";
+      saveStat.textContent = `✓ Official lyrics synchronized (${elapsed}s)`;
     }
   } catch (err) {
     console.error('Alignment failed:', err);
@@ -1351,7 +1414,9 @@ submitAlignBtn.addEventListener('click', async () => {
       saveInd.textContent = "⚠ Alignment failed";
       saveInd.className = "save-indicator saving";
     }
+    progressBox.style.display = 'none';
   } finally {
+    clearInterval(alignTimerInterval);
     submitAlignBtn.disabled = false;
     alignSubmitIcon.textContent = '🎯';
     alignSubmitText.textContent = 'Align to Music';

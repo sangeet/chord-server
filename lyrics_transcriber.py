@@ -127,6 +127,25 @@ def get_stable_whisper_model(model_size="base"):
         print("stable-whisper model ready.")
     return _stable_whisper_model
 
+def sanitize_lyrics_text(text):
+    """
+    Strips structural non-lyric markers like 'Verse 1', '[Chorus]', '(Bridge)',
+    'Outro:', 'Hook', etc., which otherwise confuse speech forced alignment.
+    """
+    if not text:
+        return ""
+    # Matches lines like: Verse, [Verse 1], (Chorus), Chorus:, [Bridge], Intro:, Outro, Pre-Chorus
+    pattern = re.compile(
+        r'^\s*(?:\[|\()?\s*(?:verse|chorus|bridge|intro|outro|hook|pre-chorus|post-chorus|interlude|instrumental|solo)\b[^\]\)\n]*(?:\]|\))?\s*:?\s*$',
+        re.IGNORECASE | re.MULTILINE
+    )
+    cleaned = pattern.sub('', text)
+    # Remove lines that are just brackets or symbols like [] or ()
+    cleaned = re.sub(r'^\s*[\[\(][\s\w\d_-]*[\]\)]\s*$', '', cleaned, flags=re.MULTILINE)
+    # Collapse multiple consecutive blank lines
+    cleaned = re.sub(r'\n{3,}', '\n\n', cleaned).strip()
+    return cleaned
+
 def force_align_official_lyrics(audio_path, bars, official_lyrics_text, language=None, model_size="base"):
     """
     Takes official user lyrics, runs acoustic forced alignment against audio,
@@ -135,10 +154,14 @@ def force_align_official_lyrics(audio_path, bars, official_lyrics_text, language
     if not official_lyrics_text or not official_lyrics_text.strip():
         raise ValueError("Official lyrics text is empty.")
 
-    cleaned_text = official_lyrics_text.strip()
+    # 1. Clean out structural tags (Verse, Chorus, etc.)
+    cleaned_text = sanitize_lyrics_text(official_lyrics_text)
+    if not cleaned_text:
+        cleaned_text = official_lyrics_text.strip()
+
     model = get_stable_whisper_model(model_size)
 
-    # 1. Decode audio to 16kHz float32 NumPy array (bypassing ffmpeg binary)
+    # 2. Decode audio to 16kHz float32 NumPy array (bypassing ffmpeg binary)
     audio_arr = load_audio_mono_16k(audio_path)
 
     print(f"🎯 Running forced alignment on {len(cleaned_text.split())} official words...")
