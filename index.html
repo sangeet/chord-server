@@ -1451,6 +1451,7 @@
               <span id="neural-align-icon">🧠</span> <span id="neural-align-btn-text">Align</span>
             </button>
             <button class="btn-micro" id="btn-open-align-modal" title="Paste lyrics manually">📝 Paste</button>
+            <button class="btn-micro" id="btn-save-lyrics-header" title="Save changes to disk" style="color: #34d399; border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.1);">💾 Save</button>
             <button class="btn-micro btn-danger-micro" id="btn-delete-song" title="Delete Song from Library">🗑️</button>
           </div>
 
@@ -1510,22 +1511,6 @@
         <div id="view-sheet" class="view-panel" style="display: none;">
           <div class="sheet-preview-rendered" id="sheet-preview-rendered"></div>
         </div>
-          <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-            <div id="mode-instruction">💡 Click any lyric or chord to jump to that moment in the music. Edit lyrics directly inline.</div>
-            <div style="display: flex; align-items: center; gap: 0.75rem;">
-              <div class="mode-toggle-group">
-                <button class="mode-btn active" id="mode-drag-btn" title="Drag-and-Drop Word & Phrase Mode">
-                  <span>✋</span> <span>Word Shift Mode</span>
-                </button>
-                <button class="mode-btn" id="mode-text-btn" title="Inline Text Editing Mode">
-                  <span>✏️</span> <span>Text Mode</span>
-                </button>
-              </div>
-              <span style="font-size: 0.75rem; color: #64748b;">UG Chords Canvas</span>
-            </div>
-          </div>
-          <div class="ug-canvas-container" id="bars-chart"></div>
-        </div>
 
         <!-- View 3: Plain Text UG Chart -->
         <div id="view-text" class="view-panel" style="display: none;">
@@ -1538,7 +1523,7 @@
         </div>
 
         <!-- Actions Row -->
-        <div class="action-row" style="margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+        <div class="action-row" id="canvas-action-row" style="margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
           <div style="display: flex; gap: 0.6rem; align-items: center;">
             <button class="btn btn-secondary" id="btn-save-lyrics" style="font-size: 0.85rem; padding: 0.45rem 0.9rem;">💾 Save Now</button>
             <span id="save-status" style="font-size: 0.82rem; color: #34d399;">✓ All changes saved to disk</span>
@@ -3140,8 +3125,12 @@ function updateTextOutputs() {
   autoResizeTextarea(textOutput);
 }
 
-// Save Now button
-btnSaveLyrics.addEventListener('click', () => {
+// Save Now buttons
+btnSaveLyrics?.addEventListener('click', () => {
+  if (!currentSong || !currentSong.song_id) return;
+  triggerAutoSave();
+});
+document.getElementById('btn-save-lyrics-header')?.addEventListener('click', () => {
   if (!currentSong || !currentSong.song_id) return;
   triggerAutoSave();
 });
@@ -3809,6 +3798,8 @@ function switchMainView(mode, updateUrl = true) {
 
   const editorGroup = document.getElementById('editor-actions-group');
   const viewerGroup = document.getElementById('viewer-actions-group');
+  const canvasActionRow = document.getElementById('canvas-action-row');
+  if (canvasActionRow) canvasActionRow.style.display = (mode === 'interactive') ? 'flex' : 'none';
 
   if (mode === 'interactive') {
     document.getElementById('tab-interactive')?.classList.add('active');
