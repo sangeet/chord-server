@@ -2135,34 +2135,81 @@ btnNeuralAlign?.addEventListener('click', async () => {
   const originalText = neuralAlignBtnText.textContent;
   btnNeuralAlign.disabled = true;
   neuralAlignIcon.textContent = '⏳';
-  neuralAlignBtnText.textContent = 'Neural Aligning...';
+  neuralAlignBtnText.textContent = 'Aligning...';
 
   const saveInd = document.getElementById('save-indicator');
-  if (saveInd) {
-    saveInd.textContent = "⏳ Neural aligner running...";
-    saveInd.className = "save-indicator saving";
-  }
+  const saveStat = document.getElementById('save-status');
 
   try {
-    const res = await fetch(`/api/songs/${currentSong.song_id}/neural_align`, {
+    const res = await fetch(`/api/songs/${currentSong.song_id}/neural_align?stream=true`, {
       method: 'POST'
     });
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.detail || err.error || 'Failed to neurally align lyrics');
     }
-    const updated = await res.json();
-    currentSong = updated;
-    renderInteractiveChart();
-    updateTextOutputs();
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let updatedSong = null;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const item = JSON.parse(line);
+          if (item.phase === 'model' || item.phase === 'audio') {
+            if (saveInd) {
+              saveInd.textContent = `⏳ ${item.message}`;
+              saveInd.className = "save-indicator saving";
+            }
+            neuralAlignBtnText.textContent = item.phase === 'model' ? 'Loading AI...' : 'Decoding...';
+          } else if (item.phase === 'aligning') {
+            const shortLine = item.line.length > 28 ? item.line.substring(0, 28) + '…' : item.line;
+            if (saveInd) {
+              saveInd.textContent = `⏳ ${item.pct}% [${item.current}/${item.total}]: "${shortLine}"`;
+              saveInd.className = "save-indicator saving";
+            }
+            if (saveStat) {
+              saveStat.textContent = `Aligning line ${item.current}/${item.total} (${item.pct}%)`;
+            }
+            neuralAlignBtnText.textContent = `${item.pct}% (${item.current}/${item.total})`;
+          } else if (item.phase === 'slotting') {
+            if (saveInd) {
+              saveInd.textContent = `⏳ ${item.message}`;
+            }
+            neuralAlignBtnText.textContent = 'Snapping...';
+          } else if (item.phase === 'done') {
+            updatedSong = item.song;
+          } else if (item.phase === 'error') {
+            throw new Error(item.error || 'Alignment error');
+          }
+        } catch (e) {
+          if (e.message && e.message.includes('Alignment error')) throw e;
+        }
+      }
+    }
+
+    if (updatedSong) {
+      currentSong = updatedSong;
+      renderInteractiveChart();
+      updateTextOutputs();
+    }
 
     if (saveInd) {
       saveInd.textContent = "✓ Neural alignment saved";
       saveInd.className = "save-indicator saved";
     }
-    const saveStat = document.getElementById('save-status');
-    if (saveStat) {
-      saveStat.textContent = "✓ Acoustic forced alignment complete (MMS AI)";
+    const saveStatEl = document.getElementById('save-status');
+    if (saveStatEl) {
+      saveStatEl.textContent = "✓ Acoustic forced alignment complete (MMS AI)";
     }
 
     neuralAlignIcon.textContent = '✅';
@@ -2236,24 +2283,6 @@ submitAlignBtn.addEventListener('click', async () => {
   alignTimerInterval = setInterval(() => {
     elapsed += 1;
     timerDisplay.textContent = `${elapsed}s`;
-
-    if (elapsed < 5) {
-      statusTitle.textContent = "🎯 Preparing audio track & filtering section headings...";
-      statusDetail.textContent = "Stripping [Verse] / [Chorus] markers and decoding vocal audio...";
-      progressBar.style.width = `${10 + elapsed * 5}%`;
-    } else if (elapsed < 15) {
-      statusTitle.textContent = "🧠 Loading offline acoustic aligner model...";
-      statusDetail.textContent = "Calculating cross-attention matrices against audio frames...";
-      progressBar.style.width = `${35 + (elapsed - 5) * 3}%`;
-    } else if (elapsed < 45) {
-      statusTitle.textContent = "🎼 Matching official words to exact timestamps...";
-      statusDetail.textContent = `Acoustic matching in progress (${elapsed}s elapsed). Please keep this modal open...`;
-      progressBar.style.width = `${65 + Math.min(25, (elapsed - 15) * 0.8)}%`;
-    } else {
-      statusTitle.textContent = "✨ Finalizing word boundaries & bar mapping...";
-      statusDetail.textContent = "Almost done! Assigning aligned words to musical bars...";
-      progressBar.style.width = '94%';
-    }
   }, 1000);
 
   const saveInd = document.getElementById('save-indicator');
@@ -2263,13 +2292,12 @@ submitAlignBtn.addEventListener('click', async () => {
   }
 
   try {
-    const res = await fetch(`/api/songs/${currentSong.song_id}/align_lyrics`, {
+    const res = await fetch(`/api/songs/${currentSong.song_id}/align_lyrics?stream=true`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         lyrics: lyricsText,
-        language: selectedLang,
-        model_size: 'base'
+        language: selectedLang
       })
     });
 
@@ -2278,18 +2306,54 @@ submitAlignBtn.addEventListener('click', async () => {
       throw new Error(err.detail || err.error || 'Forced alignment failed');
     }
 
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let updatedSong = null;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const item = JSON.parse(line);
+          if (item.phase === 'model' || item.phase === 'audio') {
+            statusTitle.textContent = item.message;
+            statusDetail.textContent = "Initializing offline neural speech models...";
+            progressBar.style.width = '12%';
+          } else if (item.phase === 'aligning') {
+            statusTitle.textContent = `Matching: Line ${item.current} of ${item.total} (${item.pct}%)`;
+            statusDetail.textContent = `"${item.line}"`;
+            progressBar.style.width = `${Math.max(12, item.pct)}%`;
+          } else if (item.phase === 'slotting') {
+            statusTitle.textContent = "✨ Snapping words to chord bars...";
+            statusDetail.textContent = item.message;
+            progressBar.style.width = '96%';
+          } else if (item.phase === 'done') {
+            updatedSong = item.song;
+          } else if (item.phase === 'error') {
+            throw new Error(item.error || 'Alignment error');
+          }
+        } catch (e) {
+          if (e.message && e.message.includes('Alignment error')) throw e;
+        }
+      }
+    }
+
     progressBar.style.width = '100%';
     statusTitle.textContent = "✅ Complete!";
     statusDetail.textContent = "Lyrics successfully aligned and saved.";
 
-    const updatedSong = await res.json();
-    currentSong.bars = updatedSong.bars;
-    currentSong.official_lyrics = updatedSong.official_lyrics;
-    currentSong.full_transcript = updatedSong.full_transcript;
-
-    // Refresh display
-    renderInteractiveChart();
-    updateTextOutputs();
+    if (updatedSong) {
+      currentSong = updatedSong;
+      renderInteractiveChart();
+      updateTextOutputs();
+    }
 
     setTimeout(() => {
       lyricsAlignModal.style.display = 'none';

@@ -9,9 +9,12 @@ import glob
 import shutil
 import tempfile
 import socket
+import json
+import asyncio
+import threading
 from typing import Optional
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Body
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
@@ -185,10 +188,11 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
     return JSONResponse(updated or song_data)
 
 @app.post("/api/songs/{song_id}/neural_align")
-async def neural_align_endpoint(song_id: str):
+async def neural_align_endpoint(song_id: str, stream: bool = False):
     """
     Runs acoustic forced alignment with Meta MMS_FA on the song's audio and lyrics,
     accurately slotting words into musical bars with pickup snapping and rest-bar protection.
+    If stream=True, streams line-by-line NDJSON progress updates.
     """
     song_data = lm.get_cached_song(song_id)
     if not song_data:
@@ -208,8 +212,48 @@ async def neural_align_endpoint(song_id: str):
     if not lrc_text:
         raise HTTPException(status_code=400, detail="No lyrics found to align. Fetch or paste lyrics first.")
 
+    import lyrics_transcriber
+
+    if stream:
+        async def event_generator():
+            queue = asyncio.Queue()
+            loop = asyncio.get_running_loop()
+
+            def sync_callback(info):
+                loop.call_soon_threadsafe(queue.put_nowait, info)
+
+            def worker():
+                try:
+                    res = lyrics_transcriber.neural_align_lyrics_to_bars(
+                        audio_path=audio_path,
+                        bars=song_data["bars"],
+                        lyrics_text=lrc_text,
+                        progress_callback=sync_callback
+                    )
+                    updated = lm.update_song_data(song_id, {
+                        "bars": res["bars"],
+                        "full_transcript": res["full_transcript"] or song_data.get("full_transcript", ""),
+                        "lyrics_aligned": True,
+                        "lyrics_neural_aligned": True
+                    })
+                    loop.call_soon_threadsafe(queue.put_nowait, {"phase": "done", "song": updated or song_data})
+                except Exception as e:
+                    import traceback
+                    traceback.print_exc()
+                    loop.call_soon_threadsafe(queue.put_nowait, {"phase": "error", "error": str(e)})
+
+            thread = threading.Thread(target=worker, daemon=True)
+            thread.start()
+
+            while True:
+                item = await queue.get()
+                yield json.dumps(item) + "\n"
+                if item.get("phase") in ("done", "error"):
+                    break
+
+        return StreamingResponse(event_generator(), media_type="application/x-ndjson")
+
     try:
-        import lyrics_transcriber
         print(f"🧠 Running MMS_FA neural alignment for {song_id}...")
         res = lyrics_transcriber.neural_align_lyrics_to_bars(
             audio_path=audio_path,
@@ -229,7 +273,7 @@ async def neural_align_endpoint(song_id: str):
         return JSONResponse({"error": str(e)}, status_code=500)
 
 @app.post("/api/songs/{song_id}/align_lyrics")
-async def align_lyrics_endpoint(song_id: str, payload: dict = Body(...)):
+async def align_lyrics_endpoint(song_id: str, payload: dict = Body(...), stream: bool = False):
     """Force-align user-provided lyrics to audio timestamps using MMS_FA neural aligner."""
     song_data = lm.get_cached_song(song_id)
     if not song_data:
@@ -243,8 +287,54 @@ async def align_lyrics_endpoint(song_id: str, payload: dict = Body(...)):
     if not lyrics_text:
         raise HTTPException(status_code=400, detail="No lyrics provided")
 
+    import lyrics_transcriber
+
+    if stream:
+        async def event_generator():
+            queue = asyncio.Queue()
+            loop = asyncio.get_running_loop()
+
+            def sync_callback(info):
+                loop.call_soon_threadsafe(queue.put_nowait, info)
+
+            def worker():
+                try:
+                    res = lyrics_transcriber.neural_align_lyrics_to_bars(
+                        audio_path=audio_path,
+                        bars=song_data["bars"],
+                        lyrics_text=lyrics_text,
+                        progress_callback=sync_callback
+                    )
+                    has_lrc = ("[" in lyrics_text and "]" in lyrics_text)
+                    update_fields = {
+                        "bars": res["bars"],
+                        "official_lyrics": lyrics_text,
+                        "full_transcript": res["full_transcript"] or lyrics_text,
+                        "lyrics_aligned": True,
+                        "lyrics_neural_aligned": True
+                    }
+                    if has_lrc:
+                        update_fields["lrc_lyrics"] = lyrics_text
+
+                    updated = lm.update_song_data(song_id, update_fields)
+                    loop.call_soon_threadsafe(queue.put_nowait, {"phase": "done", "song": updated or song_data})
+                except Exception as e:
+                    import traceback
+                    traceback.print_exc()
+                    loop.call_soon_threadsafe(queue.put_nowait, {"phase": "error", "error": str(e)})
+
+            thread = threading.Thread(target=worker, daemon=True)
+            thread.start()
+
+            while True:
+                item = await queue.get()
+                yield json.dumps(item) + "\n"
+                if item.get("phase") in ("done", "error"):
+                    break
+
+        return StreamingResponse(event_generator(), media_type="application/x-ndjson")
+
     try:
-        import lyrics_transcriber
         print(f"🎯 Running MMS_FA neural alignment for song {song_id} on provided lyrics...")
         res = lyrics_transcriber.neural_align_lyrics_to_bars(
             audio_path=audio_path,

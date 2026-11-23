@@ -237,10 +237,11 @@ def slot_words_into_bars(aligned_words, bars, default_snap_window=0.35):
 
     return bars
 
-def neural_align_lyrics_to_bars(audio_path, bars, lyrics_text):
+def neural_align_lyrics_to_bars(audio_path, bars, lyrics_text, progress_callback=None):
     """
     High-precision acoustic forced alignment using local Meta MMS_FA.
     Works on both timestamped LRC lines and plain text lyrics.
+    Calls progress_callback(dict) on each phase and line if provided.
     Returns:
         bars: updated bars with lyrics accurately placed
         full_transcript: str
@@ -250,7 +251,13 @@ def neural_align_lyrics_to_bars(audio_path, bars, lyrics_text):
     if not lyrics_text or not lyrics_text.strip():
         raise ValueError("Lyrics text is empty.")
 
+    if progress_callback:
+        progress_callback({"phase": "model", "message": "Preparing MMS model & PyTorch runtime..."})
+
     model, tokenizer, aligner = get_mms_bundle()
+
+    if progress_callback:
+        progress_callback({"phase": "audio", "message": "Decoding 16kHz vocal audio..."})
 
     # 1. Decode audio to 16kHz mono PyTorch tensor
     audio_np = load_audio_mono_16k(audio_path)
@@ -269,6 +276,16 @@ def neural_align_lyrics_to_bars(audio_path, bars, lyrics_text):
             l_start = entry['time']
             raw_text = entry['text']
             plain_lines.append(raw_text)
+
+            if progress_callback:
+                pct = int((i + 1) / len(lrc_entries) * 100)
+                progress_callback({
+                    "phase": "aligning",
+                    "current": i + 1,
+                    "total": len(lrc_entries),
+                    "pct": pct,
+                    "line": raw_text
+                })
 
             words = raw_text.split()
             word_clean_pairs = []
@@ -353,6 +370,15 @@ def neural_align_lyrics_to_bars(audio_path, bars, lyrics_text):
         # Distribute across lines in windows
         line_dur = total_singing_time / max(1, len(lines))
         for l_idx, line in enumerate(lines):
+            if progress_callback:
+                pct = int((l_idx + 1) / len(lines) * 100)
+                progress_callback({
+                    "phase": "aligning",
+                    "current": l_idx + 1,
+                    "total": len(lines),
+                    "pct": pct,
+                    "line": line
+                })
             line_w_start = singing_start + l_idx * line_dur
             line_w_end = min(total_dur, line_w_start + line_dur)
             win_dur = line_w_end - line_w_start
@@ -393,6 +419,9 @@ def neural_align_lyrics_to_bars(audio_path, bars, lyrics_text):
                         'start': round(line_w_start + w_i * w_dur, 2),
                         'end': round(line_w_start + (w_i + 1) * w_dur, 2)
                     })
+
+    if progress_callback:
+        progress_callback({"phase": "slotting", "message": "Snapping words to chords & musical bars..."})
 
     # 3. Slot into musical bars with pickup snapping and rest-bar protection
     updated_bars = slot_words_into_bars(aligned_words, bars)
