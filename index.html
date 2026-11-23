@@ -940,7 +940,7 @@
         <button class="filter-tab active" data-filter="favorites" id="tab-favorites">⭐ Favorites (<span id="fav-count">0</span>)</button>
         <button class="filter-tab" data-filter="all" id="tab-all">All (<span id="all-count">0</span>)</button>
         <button class="filter-tab" data-filter="lyrics" id="tab-lyrics">🎵 Lyrics (<span id="lyrics-count">0</span>)</button>
-        <button class="filter-tab" data-filter="vocal" id="tab-vocal">🎤 Vocal (<span id="vocal-count">0</span>)</button>
+        <button class="filter-tab" data-filter="nonlyrics" id="tab-nonlyrics">Non Lyrics (<span id="nonlyrics-count">0</span>)</button>
       </div>
 
       <input type="text" class="search-input" id="search-library" placeholder="🔍 Search Title or Artist...">
@@ -1320,18 +1320,18 @@ function updateFilterCounts() {
   const favs = librarySongs.filter(s => s.is_favorite).length;
   const all = librarySongs.length;
   const lyrics = librarySongs.filter(s => s.has_lyrics).length;
-  const vocal = librarySongs.filter(s => !s.is_instrumental).length;
+  const nonLyrics = librarySongs.filter(s => !s.has_lyrics).length;
 
   const favCountEl = document.getElementById('fav-count');
   const allCountEl = document.getElementById('all-count');
   const lyricsCountEl = document.getElementById('lyrics-count');
-  const vocalCountEl = document.getElementById('vocal-count');
+  const nonlyricsCountEl = document.getElementById('nonlyrics-count');
   const libStatusEl = document.getElementById('lib-status');
 
   if (favCountEl) favCountEl.textContent = favs;
   if (allCountEl) allCountEl.textContent = all;
   if (lyricsCountEl) lyricsCountEl.textContent = lyrics;
-  if (vocalCountEl) vocalCountEl.textContent = vocal;
+  if (nonlyricsCountEl) nonlyricsCountEl.textContent = nonLyrics;
   if (libStatusEl) libStatusEl.textContent = `${all} songs on disk`;
 }
 
@@ -1369,8 +1369,8 @@ function applyLibraryFilters() {
     filtered = filtered.filter(s => s.is_favorite);
   } else if (currentFilter === 'lyrics') {
     filtered = filtered.filter(s => s.has_lyrics);
-  } else if (currentFilter === 'vocal') {
-    filtered = filtered.filter(s => !s.is_instrumental);
+  } else if (currentFilter === 'nonlyrics') {
+    filtered = filtered.filter(s => !s.has_lyrics);
   }
 
   // Text search on Title, Artist, Album, Filename
