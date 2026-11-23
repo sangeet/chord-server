@@ -5,9 +5,15 @@ and mobile/tablet touch optimization.
 """
 
 import html
+import json
 import re
 
-SEMITONES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+SEMITONES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+SEMITONES_FLAT  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
+
+SHARP_TO_FLAT = {
+    'C#': 'Db', 'D#': 'Eb', 'F#': 'Gb', 'G#': 'Ab', 'A#': 'Bb'
+}
 FLAT_TO_SHARP = {
     'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#'
 }
@@ -15,13 +21,31 @@ FLAT_TO_SHARP = {
 def normalize_chord_root(root):
     return FLAT_TO_SHARP.get(root, root)
 
-def transpose_chord_name(chord_str, semitones):
-    """Transpose a chord string like 'Em7', 'G/B', 'F#m' by N semitones."""
-    if not chord_str or semitones == 0:
+def convert_chord_accidental(chord_str, mode='flat'):
+    """Converts chord root and slash bass note to flat or sharp representation."""
+    if not chord_str:
+        return chord_str
+    parts = chord_str.split('/')
+    converted = []
+    mapping = SHARP_TO_FLAT if mode == 'flat' else FLAT_TO_SHARP
+    for p in parts:
+        m = re.match(r'^([A-G][b#]?)(.*)$', p.strip())
+        if not m:
+            converted.append(p)
+            continue
+        root, quality = m.group(1), m.group(2)
+        new_root = mapping.get(root, root)
+        converted.append(new_root + quality)
+    return '/'.join(converted)
+
+def transpose_chord_name(chord_str, semitones, mode='flat'):
+    """Transpose a chord string like 'Em7', 'G/B', 'F#m' by N semitones, respecting accidental mode."""
+    if not chord_str:
         return chord_str
         
     parts = chord_str.split('/')
     transposed_parts = []
+    semitone_list = SEMITONES_FLAT if mode == 'flat' else SEMITONES_SHARP
     
     for p in parts:
         m = re.match(r'^([A-G][b#]?)(.*)$', p.strip())
@@ -30,9 +54,9 @@ def transpose_chord_name(chord_str, semitones):
             continue
         root, quality = m.group(1), m.group(2)
         norm_root = normalize_chord_root(root)
-        if norm_root in SEMITONES:
-            idx = SEMITONES.index(norm_root)
-            new_root = SEMITONES[(idx + semitones) % 12]
+        if norm_root in SEMITONES_SHARP:
+            idx = SEMITONES_SHARP.index(norm_root)
+            new_root = semitone_list[(idx + semitones) % 12]
             transposed_parts.append(new_root + quality)
         else:
             transposed_parts.append(p)
@@ -105,16 +129,17 @@ def chunk_bars_into_ug_phrases(bars):
         
     return phrases
 
-def generate_ug_text(song_data):
+def generate_ug_text(song_data, accidental='flat', semitones=0):
     """
     Generates authentic Ultimate Guitar plain text format with natural 2-bar line wrapping
-    and chords positioned right over the lyrics.
+    and chords positioned right over the lyrics, formatted with chosen accidental and transposition.
     """
     bars = song_data.get("bars", [])
     meta = song_data.get("metadata", {})
     title = meta.get("title") or song_data.get("filename", "Untitled")
     artist = meta.get("artist") or "Unknown Artist"
-    key = song_data.get("key", "--")
+    raw_key = song_data.get("key", "--")
+    key = transpose_chord_name(raw_key, semitones, accidental) if raw_key != "--" else "--"
     bpm = song_data.get("bpm", "--")
     
     out = []
@@ -135,7 +160,10 @@ def generate_ug_text(song_data):
         has_lyrics = any(b.get("lyrics", "").strip() for b in p_bars)
         
         if not has_lyrics:
-            ch_list = [" ".join(b.get("chords", [])) for b in p_bars if b.get("chords")]
+            ch_list = [
+                " ".join([transpose_chord_name(c, semitones, accidental) for c in b.get("chords", [])])
+                for b in p_bars if b.get("chords")
+            ]
             if ch_list:
                 out.append("  ".join(ch_list))
                 out.append("")
@@ -144,7 +172,8 @@ def generate_ug_text(song_data):
             lyric_chars = []
             
             for b in p_bars:
-                ch = " ".join(b.get("chords", []))
+                chords = [transpose_chord_name(c, semitones, accidental) for c in b.get("chords", [])]
+                ch = " ".join(chords)
                 ly = b.get("lyrics", "").strip()
                 
                 start_col = len(lyric_chars)
@@ -171,19 +200,21 @@ def generate_ug_text(song_data):
             
     return "\n".join(out)
 
-def render_clean_chart_html(song_data):
+def render_clean_chart_html(song_data, accidental='flat'):
     """
     Renders a standalone, distraction-free Ultimate Guitar style HTML sheet
     optimized for music stands, tablets, printing, and live performance.
+    Defaults to Flats ('flat') with instant toggle to Sharps ('sharp').
     """
     meta = song_data.get("metadata", {})
     title = meta.get("title") or song_data.get("filename", "Untitled")
     artist = meta.get("artist") or "Unknown Artist"
-    key = song_data.get("key", "--")
+    raw_key = song_data.get("key", "--")
+    key = convert_chord_accidental(raw_key, accidental) if raw_key != "--" else "--"
     bpm = song_data.get("bpm", "--")
     song_id = song_data.get("song_id", "")
     
-    plain_ug = generate_ug_text(song_data)
+    plain_ug = generate_ug_text(song_data, accidental=accidental, semitones=0)
     phrases = chunk_bars_into_ug_phrases(song_data.get("bars", []))
     
     # Pre-render phrase rows for responsive HTML view
@@ -203,7 +234,8 @@ def render_clean_chart_html(song_data):
             chord_pills = []
             for b in p_bars:
                 for c in b.get("chords", []):
-                    chord_pills.append(f'<span class="chord-tag" data-orig-chord="{html.escape(c)}">{html.escape(c)}</span>')
+                    c_disp = convert_chord_accidental(c, accidental)
+                    chord_pills.append(f'<span class="chord-tag" data-orig-chord="{html.escape(c)}">{html.escape(c_disp)}</span>')
             if chord_pills:
                 rendered_rows_html.append(f'<div class="chord-only-line">{" ".join(chord_pills)}</div>')
         else:
@@ -211,7 +243,10 @@ def render_clean_chart_html(song_data):
             for b in p_bars:
                 chords = b.get("chords", [])
                 lyric = b.get("lyrics", "").strip()
-                ch_html = " ".join([f'<span class="chord-tag" data-orig-chord="{html.escape(c)}">{html.escape(c)}</span>' for c in chords])
+                ch_html = " ".join([
+                    f'<span class="chord-tag" data-orig-chord="{html.escape(c)}">{html.escape(convert_chord_accidental(c, accidental))}</span>'
+                    for c in chords
+                ])
                 ly_html = html.escape(lyric) if lyric else '&nbsp;'
                 
                 row_items.append(
@@ -456,6 +491,11 @@ def render_clean_chart_html(song_data):
     </div>
 
     <div class="toolbar-group">
+      <!-- Accidental Toggle: Flats vs Sharps -->
+      <button class="btn active" id="btn-accidental-toggle" title="Toggle Enharmonic: Flats (♭) / Sharps (♯)">
+        <span id="accidental-icon">♭</span> <span id="accidental-label">Flats</span>
+      </button>
+
       <!-- Transpose -->
       <button class="btn" id="btn-transpose-down" title="Transpose Down 1 Semitone">♭ -1</button>
       <span class="btn" id="transpose-label" style="cursor: default; font-family: var(--font-mono); font-weight: 700;">Key: {html.escape(key)}</span>
@@ -484,7 +524,7 @@ def render_clean_chart_html(song_data):
       <h1 class="song-title">{html.escape(title)}</h1>
       <div class="song-artist">by {html.escape(artist)}</div>
       <div class="meta-pills">
-        <span class="pill" id="meta-key-pill">Key: {html.escape(key)}</span>
+        <span class="pill" id="meta-key-pill" title="Click to toggle Flats / Sharps" style="cursor: pointer;">Key: {html.escape(key)}</span>
         <span class="pill">Tempo: {html.escape(str(bpm))} BPM</span>
         <span class="pill">Tuning: Standard (E A D G B E)</span>
         <span class="pill">Authentic UG Format</span>
@@ -501,47 +541,204 @@ def render_clean_chart_html(song_data):
   </main>
 
   <script>
-    const SEMITONES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    const FLAT_TO_SHARP = {{ 'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#' }};
-    const BASE_KEY = "{html.escape(key)}";
+    const SEMITONES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const SEMITONES_FLAT  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+    const FLAT_TO_SHARP   = {{ 'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#' }};
+    const SHARP_TO_FLAT   = {{ 'C#': 'Db', 'D#': 'Eb', 'F#': 'Gb', 'G#': 'Ab', 'A#': 'Bb' }};
+    const RAW_SONG_DATA   = {json.dumps(song_data)};
+    const BASE_KEY        = "{html.escape(raw_key)}";
+
     let currentTranspose = 0;
     let baseFontSize = 1.05;
+    let currentAccidental = localStorage.getItem('accidental_mode') || 'flat';
 
-    function transposeChord(chord, semitones) {{
-      if (!chord || semitones === 0) return chord;
+    function transposeChord(chord, semitones, mode = currentAccidental) {{
+      if (!chord || chord === '--') return chord;
       const parts = chord.split('/');
+      const semitoneList = mode === 'flat' ? SEMITONES_FLAT : SEMITONES_SHARP;
       return parts.map(p => {{
         const m = p.match(/^([A-G][b#]?)(.*)$/);
         if (!m) return p;
         let root = m[1];
         const quality = m[2];
         if (FLAT_TO_SHARP[root]) root = FLAT_TO_SHARP[root];
-        const idx = SEMITONES.indexOf(root);
+        const idx = SEMITONES_SHARP.indexOf(root);
         if (idx === -1) return p;
         let newIdx = (idx + semitones) % 12;
         if (newIdx < 0) newIdx += 12;
-        return SEMITONES[newIdx] + quality;
+        return semitoneList[newIdx] + quality;
       }}).join('/');
+    }}
+
+    function updateSheet() {{
+      const accBtn = document.getElementById('btn-accidental-toggle');
+      const accIcon = document.getElementById('accidental-icon');
+      const accLabel = document.getElementById('accidental-label');
+      if (currentAccidental === 'flat') {{
+        if (accIcon) accIcon.textContent = '♭';
+        if (accLabel) accLabel.textContent = 'Flats';
+        if (accBtn) accBtn.classList.add('active');
+      }} else {{
+        if (accIcon) accIcon.textContent = '♯';
+        if (accLabel) accLabel.textContent = 'Sharps';
+        if (accBtn) accBtn.classList.remove('active');
+      }}
+
+      document.querySelectorAll('.chord-tag').forEach(tag => {{
+        const orig = tag.dataset.origChord;
+        if (orig) {{
+          tag.textContent = transposeChord(orig, currentTranspose, currentAccidental);
+        }}
+      }});
+
+      const newKey = transposeChord(BASE_KEY, currentTranspose, currentAccidental);
+      const sign = currentTranspose > 0 ? '+' + currentTranspose : (currentTranspose < 0 ? currentTranspose : '0');
+      document.getElementById('transpose-label').textContent = `Key: ${{newKey}} (${{sign}})`;
+      document.getElementById('meta-key-pill').textContent = `Key: ${{newKey}}`;
+
+      rebuildPlainText();
+    }}
+
+    function rebuildPlainText() {{
+      const textView = document.getElementById('text-view-container');
+      if (!textView || !RAW_SONG_DATA) return;
+      
+      const bars = RAW_SONG_DATA.bars || [];
+      const meta = RAW_SONG_DATA.metadata || {{}};
+      const title = meta.title || RAW_SONG_DATA.filename || 'Untitled';
+      const artist = meta.artist || 'Unknown Artist';
+      const key = transposeChord(BASE_KEY, currentTranspose, currentAccidental);
+      const bpm = RAW_SONG_DATA.bpm || '--';
+
+      const out = [
+        `${{title}} - Chords`,
+        `by ${{artist}}`,
+        `Key: ${{key}} | Tempo: ${{bpm}} BPM | Tuning: Standard (E A D G B E)\n`
+      ];
+
+      const phrases = [];
+      let currentPhrase = [];
+      let inIntro = true;
+
+      for (let i = 0; i < bars.length; i++) {{
+        const bar = bars[i];
+        const lyric = (bar.lyrics || '').trim();
+        const hasLyric = Boolean(lyric);
+
+        if (inIntro && hasLyric) {{
+          inIntro = false;
+          if (currentPhrase.length) {{
+            phrases.push({{ section: '[Intro]', bars: currentPhrase }});
+            currentPhrase = [];
+          }}
+        }}
+
+        currentPhrase.push(bar);
+
+        let shouldBreak = false;
+        if (!hasLyric) {{
+          const nextHasLyric = (i + 1 < bars.length) && Boolean((bars[i + 1].lyrics || '').trim());
+          if (currentPhrase.length >= 4 || nextHasLyric) {{
+            shouldBreak = true;
+          }}
+        }} else {{
+          const totalLen = currentPhrase.reduce((acc, b) => acc + (b.lyrics || '').trim().length, 0);
+          if (currentPhrase.length >= 2 || totalLen >= 42 || /[.!?,;:]$/.test(lyric)) {{
+            shouldBreak = true;
+          }}
+        }}
+
+        if (shouldBreak) {{
+          const hasVox = currentPhrase.some(b => (b.lyrics || '').trim().length > 0);
+          phrases.push({{
+            section: inIntro ? '[Intro]' : (!hasVox ? '[Interlude]' : null),
+            bars: currentPhrase
+          }});
+          currentPhrase = [];
+        }}
+      }}
+
+      if (currentPhrase.length) {{
+        const hasVox = currentPhrase.some(b => (b.lyrics || '').trim().length > 0);
+        phrases.push({{
+          section: !hasVox ? '[Outro]' : null,
+          bars: currentPhrase
+        }});
+      }}
+
+      let currentSec = null;
+      for (const phrase of phrases) {{
+        if (phrase.section && phrase.section !== currentSec) {{
+          out.push(phrase.section);
+          currentSec = phrase.section;
+        }}
+
+        const pBars = phrase.bars;
+        const hasLyrics = pBars.some(b => (b.lyrics || '').trim().length > 0);
+
+        if (!hasLyrics) {{
+          const chList = pBars.filter(b => b.chords && b.chords.length).map(b => 
+            b.chords.map(c => transposeChord(c, currentTranspose, currentAccidental)).join(' ')
+          );
+          if (chList.length) {{
+            out.push(chList.join('  '));
+            out.push('');
+          }}
+        }} else {{
+          const chordChars = [];
+          const lyricChars = [];
+
+          for (const b of pBars) {{
+            const chords = (b.chords || []).map(c => transposeChord(c, currentTranspose, currentAccidental));
+            const ch = chords.join(' ');
+            const ly = (b.lyrics || '').trim();
+
+            let startCol = lyricChars.length;
+            if (startCol > 0 && lyricChars[lyricChars.length - 1] !== ' ') {{
+              lyricChars.push(' ');
+              startCol++;
+            }}
+
+            while (chordChars.length < startCol) chordChars.push(' ');
+
+            if (ch) {{
+              for (const c of ch) chordChars.push(c);
+            }}
+            for (const c of ly) lyricChars.push(c);
+          }}
+
+          const chordStr = chordChars.join('').trimEnd();
+          const lyricStr = lyricChars.join('').trimEnd();
+          if (chordStr) out.push(chordStr);
+          if (lyricStr) out.push(lyricStr);
+          out.push('');
+        }}
+      }}
+
+      textView.textContent = out.join('\n');
     }}
 
     function applyTranspose(delta) {{
       currentTranspose += delta;
-      document.querySelectorAll('.chord-tag').forEach(tag => {{
-        const orig = tag.dataset.origChord;
-        if (orig) {{
-          tag.textContent = transposeChord(orig, currentTranspose);
-        }}
-      }});
-
-      const newKey = transposeChord(BASE_KEY, currentTranspose);
-      const sign = currentTranspose > 0 ? '+' + currentTranspose : (currentTranspose < 0 ? currentTranspose : '0');
-      document.getElementById('transpose-label').textContent = `Key: ${{newKey}} (${{sign}})`;
-      document.getElementById('meta-key-pill').textContent = `Key: ${{newKey}}`;
+      updateSheet();
     }}
 
     document.getElementById('btn-transpose-up').addEventListener('click', () => applyTranspose(1));
     document.getElementById('btn-transpose-down').addEventListener('click', () => applyTranspose(-1));
     document.getElementById('btn-transpose-reset').addEventListener('click', () => applyTranspose(-currentTranspose));
+
+    document.getElementById('btn-accidental-toggle').addEventListener('click', () => {{
+      currentAccidental = currentAccidental === 'flat' ? 'sharp' : 'flat';
+      localStorage.setItem('accidental_mode', currentAccidental);
+      updateSheet();
+    }});
+
+    document.getElementById('meta-key-pill').addEventListener('click', () => {{
+      document.getElementById('btn-accidental-toggle').click();
+    }});
+
+    // Initialize
+    updateSheet();
 
     // Font Sizing
     document.getElementById('btn-font-up').addEventListener('click', () => {{
