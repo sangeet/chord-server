@@ -4224,12 +4224,22 @@ document.getElementById('btn-theme')?.addEventListener('click', () => {
   localStorage.setItem('app_theme', isLight ? 'light' : 'dark');
 });
 
-// Audio Playback Sync & Non-Intrusive Inner Scrolling
+// Audio Playback Sync & Non-Intrusive Middle-of-Page Scrolling
 let currentPlayingPhraseEl = null;
+let currentPlayingSheetLineEl = null;
 let userScrolledRecentlyUntil = 0;
 
-barsChart.addEventListener('wheel', () => { userScrolledRecentlyUntil = Date.now() + 4000; }, { passive: true });
-barsChart.addEventListener('touchmove', () => { userScrolledRecentlyUntil = Date.now() + 4000; }, { passive: true });
+window.addEventListener('wheel', () => { userScrolledRecentlyUntil = Date.now() + 3500; }, { passive: true });
+window.addEventListener('touchmove', () => { userScrolledRecentlyUntil = Date.now() + 3500; }, { passive: true });
+
+function scrollElementToViewportMiddle(el) {
+  if (!el) return;
+  el.scrollIntoView({
+    behavior: 'smooth',
+    block: 'center',
+    inline: 'nearest'
+  });
+}
 
 playPauseBtn.addEventListener('click', () => {
   if (nativeAudio.paused) {
@@ -4252,7 +4262,7 @@ nativeAudio.addEventListener('timeupdate', () => {
   timeDisplay.textContent = `${formatTime(current)} / ${formatTime(total)}`;
   seekSlider.value = (current / total) * 100;
 
-  // 1. Highlight active chord/word pair in Formatted Sheet view and highlight active line
+  // 1. Highlight active chord/word pair in Formatted Sheet view, highlight active line & scroll to middle
   let activeSheetLine = null;
   document.querySelectorAll('.rendered-chord-word').forEach(w => {
     const st = parseFloat(w.dataset.start);
@@ -4269,7 +4279,14 @@ nativeAudio.addEventListener('timeupdate', () => {
     line.classList.toggle('playing', line === activeSheetLine);
   });
 
-  // 2. Highlight active visual unit and phrase based on compacted display boundaries in Canvas
+  if (activeSheetLine && activeSheetLine !== currentPlayingSheetLineEl) {
+    currentPlayingSheetLineEl = activeSheetLine;
+    if (Date.now() > userScrolledRecentlyUntil) {
+      scrollElementToViewportMiddle(activeSheetLine);
+    }
+  }
+
+  // 2. Highlight active visual unit and phrase in Canvas and scroll to middle
   const units = document.querySelectorAll('.ug-unit');
   units.forEach(u => {
     const start = parseFloat(u.dataset.time || 0);
@@ -4280,16 +4297,10 @@ nativeAudio.addEventListener('timeupdate', () => {
       u.classList.add('active-beat');
       if (lineEl) {
         lineEl.classList.add('playing');
-        // Request 2 FIX: ONLY scroll internal barsChart container, NEVER window/document!
-        // Only scroll when phrase line changes, and if user has not scrolled manually in last 4s
         if (lineEl !== currentPlayingPhraseEl) {
           currentPlayingPhraseEl = lineEl;
-          if (Date.now() > userScrolledRecentlyUntil && barsChart) {
-            const chartRect = barsChart.getBoundingClientRect();
-            const lineRect = lineEl.getBoundingClientRect();
-            const relTop = lineRect.top - chartRect.top + barsChart.scrollTop;
-            const targetScroll = relTop - (barsChart.clientHeight / 2) + (lineRect.height / 2);
-            barsChart.scrollTo({ top: Math.max(0, targetScroll), behavior: 'smooth' });
+          if (Date.now() > userScrolledRecentlyUntil) {
+            scrollElementToViewportMiddle(lineEl);
           }
         }
       }
@@ -4318,6 +4329,8 @@ nativeAudio.addEventListener('timeupdate', () => {
 
 nativeAudio.addEventListener('ended', () => {
   playPauseBtn.textContent = '▶ Play';
+  currentPlayingPhraseEl = null;
+  currentPlayingSheetLineEl = null;
   document.querySelectorAll('.rendered-chord-word.active-playing, .chord-word-pair.active-playing, .ug-unit.active-beat, .ug-chord-pill.active-chord, .sheet-chord-pill.active-chord').forEach(el => {
     el.classList.remove('active-playing', 'active-beat', 'active-chord');
   });

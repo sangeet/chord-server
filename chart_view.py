@@ -1524,11 +1524,26 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       }}
     }});
 
-    // Audio Playback
+    // Audio Playback Sync & Middle-of-Page Scrolling
     const cleanAudio = document.getElementById('clean-audio');
     const btnAudioPlay = document.getElementById('btn-audio-play');
     const audioTimeDisp = document.getElementById('clean-audio-time');
     const audioSeekSlider = document.getElementById('clean-audio-seek');
+
+    let currentPlayingLineEl = null;
+    let userScrolledRecentlyUntil = 0;
+
+    window.addEventListener('wheel', () => {{ userScrolledRecentlyUntil = Date.now() + 3500; }}, {{ passive: true }});
+    window.addEventListener('touchmove', () => {{ userScrolledRecentlyUntil = Date.now() + 3500; }}, {{ passive: true }});
+
+    function scrollLineToViewportMiddle(el) {{
+      if (!el) return;
+      el.scrollIntoView({{
+        behavior: 'smooth',
+        block: 'center',
+        inline: 'nearest'
+      }});
+    }}
 
     function fmtTime(sec) {{
       const m = Math.floor(sec / 60);
@@ -1555,7 +1570,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       audioTimeDisp.textContent = `${{fmtTime(cur)}} / ${{fmtTime(dur)}}`;
       audioSeekSlider.value = (cur / dur) * 100;
 
-      // 1. Highlight active chord/word pair in Formatted Sheet mode and line
+      // 1. Highlight active chord/word pair in Formatted Sheet mode, highlight active line & scroll to middle
       let activeSheetLine = null;
       document.querySelectorAll('.chord-word-pair').forEach(pair => {{
         const st = parseFloat(pair.dataset.start);
@@ -1572,6 +1587,13 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
         line.classList.toggle('playing', line === activeSheetLine);
       }});
 
+      if (activeSheetLine && activeSheetLine !== currentPlayingLineEl) {{
+        currentPlayingLineEl = activeSheetLine;
+        if (Date.now() > userScrolledRecentlyUntil) {{
+          scrollLineToViewportMiddle(activeSheetLine);
+        }}
+      }}
+
       // 2. Highlight active chord pill with exact acoustic millisecond timing (Sheet & Canvas)
       document.querySelectorAll('.sheet-chord-pill, .canvas-chord-pill, .chord-only-line .chord-tag').forEach(pill => {{
         const st = parseFloat(pill.dataset.realStart || pill.dataset.start);
@@ -1584,6 +1606,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
 
     cleanAudio.addEventListener('ended', () => {{
       btnAudioPlay.textContent = '▶';
+      currentPlayingLineEl = null;
       document.querySelectorAll('.chord-word-pair, .chord-tag, .canvas-chord-pill, .sheet-chord-pill').forEach(el => {{
         el.classList.remove('active-playing', 'active-chord');
       }});
