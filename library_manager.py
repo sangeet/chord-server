@@ -265,6 +265,61 @@ def get_cached_song(song_id):
                     data["opus_size_mb"] = round(os.path.getsize(opus_path) / (1024 * 1024), 2)
                 else:
                     data["has_opus"] = False
+
+                # Ensure each bar has precise chord_events from raw_chords
+                if "raw_chords" in data and data.get("bars"):
+                    raw = data["raw_chords"]
+                    last_held = None
+                    for b in data["bars"]:
+                        b_start, b_end = b["start"], b["end"]
+                        b_dur = max(0.1, b_end - b_start)
+                        b_chords = b.get("chords", [])
+
+                        overlaps = []
+                        for c in raw:
+                            s = max(b_start, c["start"])
+                            e = min(b_end, c["end"])
+                            if (e - s) >= 0.25 * b_dur or (e - s) >= 0.35:
+                                if overlaps and overlaps[-1]["chord"] == c["chord"]:
+                                    overlaps[-1]["end"] = round(e, 2)
+                                    overlaps[-1]["real_end"] = round(c["end"], 2)
+                                else:
+                                    overlaps.append({
+                                        "chord": c["chord"],
+                                        "start": round(s, 2),
+                                        "end": round(e, 2),
+                                        "real_start": round(c["start"], 2),
+                                        "real_end": round(c["end"], 2)
+                                    })
+
+                        changes = []
+                        for seg in overlaps:
+                            if seg["chord"] != last_held:
+                                changes.append(seg)
+                                last_held = seg["chord"]
+
+                        b_events = []
+                        if b_chords:
+                            ch_idx = 0
+                            for seg in changes:
+                                if ch_idx < len(b_chords) and seg["chord"] == b_chords[ch_idx]:
+                                    b_events.append(seg)
+                                    ch_idx += 1
+                            if len(b_events) < len(b_chords):
+                                for chord in b_chords[len(b_events):]:
+                                    cand = next((seg for seg in overlaps if seg["chord"] == chord), None)
+                                    if cand and cand not in b_events:
+                                        b_events.append(cand)
+                                    else:
+                                        b_events.append({
+                                            "chord": chord,
+                                            "start": b_start,
+                                            "end": b_end,
+                                            "real_start": b_start,
+                                            "real_end": b_end
+                                        })
+                        b["chord_events"] = b_events
+
                 return data
         except Exception as e:
             print(f"Error reading cached song {song_id}: {e}")

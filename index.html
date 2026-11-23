@@ -666,23 +666,65 @@
 
     /* Active Bar & Chord Highlight */
     .ug-unit.active-beat {
-      background: rgba(245, 158, 11, 0.15);
-    }
-
-    .ug-unit.active-beat .ug-chord-pill {
-      background: #f59e0b;
-      color: #000;
-      font-weight: 800;
-      border-color: #fbbf24;
-      box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
-      transform: scale(1.08);
-      transition: all 0.1s ease;
+      background: rgba(245, 158, 11, 0.12);
+      outline: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 4px;
     }
 
     .ug-unit.active-beat .ug-lyric-input,
     .ug-unit.active-beat .ug-word-pill {
       color: #fbbf24;
       border-bottom-color: #f59e0b;
+    }
+
+    /* Word Columns with Chord Placement directly over matching word */
+    .ug-word-col {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.25rem;
+    }
+
+    .ug-chord-slot {
+      min-height: 1.45rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .ug-chord-pill {
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.12);
+      padding: 0.1rem 0.4rem;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.2rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      cursor: pointer;
+      transition: all 0.12s ease;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .ug-chord-pill:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    /* Live Active Chord Pill - lights up the exact moment this chord sounds in audio */
+    .ug-chord-pill.active-chord {
+      background: #f59e0b !important;
+      color: #0f1115 !important;
+      font-weight: 850 !important;
+      border-color: #fbbf24 !important;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.85) !important;
+      transform: scale(1.15) !important;
+      transition: all 0.1s ease;
+      z-index: 5;
     }
 
     /* Word Chips & Drag Styling */
@@ -803,15 +845,6 @@
       user-select: none;
     }
 
-    .ug-chord-pill {
-      color: #38bdf8;
-      background: rgba(56, 189, 248, 0.1);
-      padding: 0.05rem 0.25rem;
-      border-radius: 3px;
-      display: inline-block;
-      font-size: 0.82rem;
-      border: 1px solid rgba(56, 189, 248, 0.2);
-    }
 
     .ug-lyric-line {
       font-size: 1.05rem;
@@ -1684,6 +1717,7 @@ function getDisplayUnits() {
         start: bar.start,
         end: bar.end,
         chords: newChords,
+        chordEvents: bar.chord_events ? [...bar.chord_events] : [],
         lyrics: bar.lyrics || '',
         coveredBarIndices: [bIdx]
       };
@@ -1692,6 +1726,9 @@ function getDisplayUnits() {
       // Merge silently into the current group!
       currentGroup.end = bar.end;
       currentGroup.coveredBarIndices.push(bIdx);
+      if (bar.chord_events && bar.chord_events.length) {
+        currentGroup.chordEvents = (currentGroup.chordEvents || []).concat(bar.chord_events);
+      }
     }
   });
 
@@ -1700,6 +1737,40 @@ function getDisplayUnits() {
   }
 
   return displayUnits;
+}
+
+// Helper: Extracts or synthesizes precise chord events for a display unit
+function getUnitChordEvents(unitData) {
+  if (unitData.chordEvents && unitData.chordEvents.length) {
+    return unitData.chordEvents;
+  }
+  if (!unitData.chords || !unitData.chords.length) return [];
+  const dur = Math.max(0.1, unitData.end - unitData.start);
+  const step = dur / unitData.chords.length;
+  return unitData.chords.map((chord, idx) => ({
+    chord: chord,
+    start: Number((unitData.start + idx * step).toFixed(2)),
+    end: Number((unitData.start + (idx + 1) * step).toFixed(2)),
+    real_start: Number((unitData.start + idx * step).toFixed(2)),
+    real_end: Number((unitData.start + (idx + 1) * step).toFixed(2))
+  }));
+}
+
+// Helper: Creates an interactive, timestamped chord pill
+function createChordPill(cEvent) {
+  const pill = document.createElement('span');
+  pill.className = 'ug-chord-pill';
+  pill.textContent = cEvent.chord;
+  const rStart = cEvent.real_start !== undefined ? cEvent.real_start : cEvent.start;
+  const rEnd = cEvent.real_end !== undefined ? cEvent.real_end : cEvent.end;
+  pill.dataset.realStart = rStart;
+  pill.dataset.realEnd = rEnd;
+  pill.title = `${cEvent.chord} (${formatTime(rStart)}) • Click to seek`;
+  pill.addEventListener('click', (e) => {
+    e.stopPropagation();
+    seekTo(rStart);
+  });
+  return pill;
 }
 
 function renderInteractiveChart() {
@@ -1738,22 +1809,21 @@ function renderInteractiveChart() {
       unit.dataset.time = unitData.start;
       unit.dataset.endTime = unitData.end;
 
-      // Chord display directly above the lyrics
-      const chordLine = document.createElement('div');
-      chordLine.className = 'ug-chord-line';
-      if (unitData.chords && unitData.chords.length) {
-        unitData.chords.forEach(c => {
-          const pill = document.createElement('span');
-          pill.className = 'ug-chord-pill';
-          pill.textContent = c;
-          chordLine.appendChild(pill);
-        });
-      }
-      unit.appendChild(chordLine);
+      const chordEvents = getUnitChordEvents(unitData);
+      const words = (unitData.lyrics || '').trim().split(/\s+/).filter(Boolean);
 
       // --- RENDER LYRICS: TEXT MODE VS DRAG / SHIFT MODE ---
       if (editorMode === 'text') {
         // Mode 1: Classic Text Input
+        const chordLine = document.createElement('div');
+        chordLine.className = 'ug-chord-line';
+        if (chordEvents.length > 0) {
+          chordEvents.forEach(ce => {
+            chordLine.appendChild(createChordPill(ce));
+          });
+        }
+        unit.appendChild(chordLine);
+
         const lyricInput = document.createElement('input');
         lyricInput.type = 'text';
         lyricInput.className = 'ug-lyric-input';
@@ -1780,25 +1850,69 @@ function renderInteractiveChart() {
         unit.appendChild(lyricInput);
 
         unit.addEventListener('click', (e) => {
-          if (e.target !== lyricInput) {
+          if (e.target !== lyricInput && !e.target.closest('.ug-chord-pill')) {
             seekTo(unitData.start);
           }
         });
 
       } else {
         // Mode 2: Word Chip / Shift Mode (drag a word & its trailing tail)
-        const wordsWrapper = document.createElement('div');
-        wordsWrapper.className = 'ug-words-wrapper';
-
-        const words = (unitData.lyrics || '').trim().split(/\s+/).filter(Boolean);
-
         if (words.length === 0) {
+          // If no words in unit: render chord line above empty dropzone
+          if (chordEvents.length > 0) {
+            const chordLine = document.createElement('div');
+            chordLine.className = 'ug-chord-line';
+            chordEvents.forEach(ce => {
+              chordLine.appendChild(createChordPill(ce));
+            });
+            unit.appendChild(chordLine);
+          }
+
+          const wordsWrapper = document.createElement('div');
+          wordsWrapper.className = 'ug-words-wrapper';
           const emptyPlaceholder = document.createElement('span');
           emptyPlaceholder.className = 'ug-empty-dropzone';
           emptyPlaceholder.textContent = 'drop here';
           wordsWrapper.appendChild(emptyPlaceholder);
+          unit.appendChild(wordsWrapper);
         } else {
+          // Has words! Map chord events to word columns
+          const wordsWrapper = document.createElement('div');
+          wordsWrapper.className = 'ug-words-wrapper';
+
+          // Map each chord event to the word index it coincides with
+          const wordChordMap = {};
+          if (chordEvents.length > 0) {
+            const unitDur = Math.max(0.1, unitData.end - unitData.start);
+            chordEvents.forEach(cEvent => {
+              const cTime = cEvent.real_start !== undefined ? cEvent.real_start : cEvent.start;
+              const relTime = Math.max(0, cTime - unitData.start);
+              const frac = Math.min(0.999, relTime / unitDur);
+              const targetWordIdx = Math.floor(frac * words.length);
+              if (!wordChordMap[targetWordIdx]) {
+                wordChordMap[targetWordIdx] = [];
+              }
+              wordChordMap[targetWordIdx].push(cEvent);
+            });
+          }
+
           words.forEach((word, wordIndex) => {
+            const wordCol = document.createElement('div');
+            wordCol.className = 'ug-word-col';
+
+            // Only add chord slot if this unit has any chords
+            if (chordEvents.length > 0) {
+              const chordSlot = document.createElement('div');
+              chordSlot.className = 'ug-chord-slot';
+              const assignedChords = wordChordMap[wordIndex];
+              if (assignedChords && assignedChords.length > 0) {
+                assignedChords.forEach(ce => {
+                  chordSlot.appendChild(createChordPill(ce));
+                });
+              }
+              wordCol.appendChild(chordSlot);
+            }
+
             const wordEl = document.createElement('span');
             wordEl.className = 'ug-word-pill';
             wordEl.draggable = true;
@@ -1905,11 +2019,12 @@ function renderInteractiveChart() {
               triggerAutoSave();
             });
 
-            wordsWrapper.appendChild(wordEl);
+            wordCol.appendChild(wordEl);
+            wordsWrapper.appendChild(wordCol);
           });
-        }
 
-        unit.appendChild(wordsWrapper);
+          unit.appendChild(wordsWrapper);
+        }
 
         // Allow Unit background / dropzone to receive drop (appends to end)
         unit.addEventListener('dragover', (e) => {
@@ -1953,7 +2068,9 @@ function renderInteractiveChart() {
 
         // Click to seek in Drag mode too
         unit.addEventListener('click', (e) => {
-          seekTo(unitData.start);
+          if (!e.target.closest('.ug-chord-pill')) {
+            seekTo(unitData.start);
+          }
         });
       }
 
@@ -2454,6 +2571,16 @@ nativeAudio.addEventListener('timeupdate', () => {
           lineEl.classList.remove('playing');
         }
       }
+    }
+  });
+
+  // Highlight active chord pill with exact acoustic millisecond timing
+  const chordPills = document.querySelectorAll('.ug-chord-pill');
+  chordPills.forEach(pill => {
+    const cStart = parseFloat(pill.dataset.realStart);
+    const cEnd = parseFloat(pill.dataset.realEnd);
+    if (!isNaN(cStart) && !isNaN(cEnd)) {
+      pill.classList.toggle('active-chord', current >= cStart && current < cEnd);
     }
   });
 });

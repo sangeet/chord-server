@@ -205,28 +205,64 @@ class ChordAnalyzer:
             active_chords = []
             bar_raw_sequence = []
 
+            overlaps = []
             for c in raw_chords:
                 overlap_start = max(bar_start, c['start'])
                 overlap_end = min(bar_end, c['end'])
                 overlap = max(0.0, overlap_end - overlap_start)
                 # Keep chords that occupy at least 25% of the bar or > 0.4s
-                if overlap >= 0.25 * bar_duration or overlap >= 0.4:
+                if overlap >= 0.25 * bar_duration or overlap >= 0.35:
                     chord_name = c['chord']
                     if chord_name:
                         chord_freq[chord_name] = chord_freq.get(chord_name, 0) + overlap
                         if not bar_raw_sequence or bar_raw_sequence[-1] != chord_name:
                             bar_raw_sequence.append(chord_name)
+                        if overlaps and overlaps[-1]['chord'] == chord_name:
+                            overlaps[-1]['end'] = round(overlap_end, 2)
+                            overlaps[-1]['real_end'] = round(c['end'], 2)
+                        else:
+                            overlaps.append({
+                                'chord': chord_name,
+                                'start': round(overlap_start, 2),
+                                'end': round(overlap_end, 2),
+                                'real_start': round(c['start'], 2),
+                                'real_end': round(c['end'], 2)
+                            })
 
             # Deduplicate across bar boundaries:
             # If the first chord of this bar is identical to the chord held from the previous bar,
             # omit repeating it at the bar boundary unless it's the ONLY chord in the song intro.
-            for chord in bar_raw_sequence:
-                if chord != last_held_chord:
-                    active_chords.append(chord)
-                    last_held_chord = chord
+            changes = []
+            for seg in overlaps:
+                if seg['chord'] != last_held_chord:
+                    changes.append(seg)
+                    active_chords.append(seg['chord'])
+                    last_held_chord = seg['chord']
                 else:
                     # Still held from previous bar
                     pass
+
+            # Capture precise chord change events with exact timestamps for this bar
+            bar_chord_events = []
+            if active_chords:
+                ch_idx = 0
+                for seg in changes:
+                    if ch_idx < len(active_chords) and seg['chord'] == active_chords[ch_idx]:
+                        bar_chord_events.append(seg)
+                        ch_idx += 1
+                if len(bar_chord_events) < len(active_chords):
+                    for chord in active_chords[len(bar_chord_events):]:
+                        cand = next((seg for seg in overlaps if seg['chord'] == chord), None)
+                        if cand and cand not in bar_chord_events:
+                            bar_chord_events.append(cand)
+                        else:
+                            bar_chord_events.append({
+                                'chord': chord,
+                                'start': round(bar_start, 2),
+                                'end': round(bar_end, 2),
+                                'real_start': round(bar_start, 2),
+                                'real_end': round(bar_end, 2)
+                            })
 
             # If no chord change happened in this bar, leave active_chords empty (held sustained chord)
             bars.append({
@@ -234,6 +270,7 @@ class ChordAnalyzer:
                 'start': round(bar_start, 2),
                 'end': round(bar_end, 2),
                 'chords': active_chords,
+                'chord_events': bar_chord_events,
                 'lyrics': ''
             })
 
