@@ -1543,8 +1543,13 @@ function loadSongIntoWorkspace(songData) {
   document.getElementById('meta-key').textContent = songData.key || '--';
   document.getElementById('meta-bpm').textContent = songData.bpm || '--';
   document.getElementById('meta-duration').textContent = formatTime(songData.duration);
-  document.getElementById('meta-format').textContent = `${meta.format || 'AUDIO'}${meta.bitrate ? ' (' + meta.bitrate + ')' : ''}`;
-  document.getElementById('meta-size').textContent = meta.file_size_mb ? `${meta.file_size_mb} MB` : '--';
+  if (songData.has_opus) {
+    document.getElementById('meta-format').textContent = `Opus 96k (${meta.format || 'Lossless'} Master)`;
+    document.getElementById('meta-size').textContent = songData.opus_size_mb ? `${songData.opus_size_mb} MB (Opus)` : '--';
+  } else {
+    document.getElementById('meta-format').textContent = `${meta.format || 'AUDIO'}${meta.bitrate ? ' (' + meta.bitrate + ')' : ''}`;
+    document.getElementById('meta-size').textContent = meta.file_size_mb ? `${meta.file_size_mb} MB` : '--';
+  }
 
   // Update Favorite Header Button
   updateHeaderFavButton(Boolean(songData.is_favorite));

@@ -259,6 +259,12 @@ def get_cached_song(song_id):
             with open(json_path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
                 data["is_cached"] = True
+                opus_path = os.path.join(AUDIO_DIR, f"{song_id}.opus")
+                if os.path.exists(opus_path):
+                    data["has_opus"] = True
+                    data["opus_size_mb"] = round(os.path.getsize(opus_path) / (1024 * 1024), 2)
+                else:
+                    data["has_opus"] = False
                 return data
         except Exception as e:
             print(f"Error reading cached song {song_id}: {e}")
