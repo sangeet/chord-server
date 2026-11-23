@@ -1955,10 +1955,7 @@ function updateAccidentalModeUI() {
   if (btn1) btn1.classList.toggle('active', isFlat);
 
   if (currentSong) {
-    const metaKey = document.getElementById('meta-key');
-    if (metaKey) metaKey.textContent = formatChordAccidental(currentSong.key || '--');
-    renderInteractiveChart();
-    updateTextOutputs();
+    updateTransposeUI();
   }
 
   // Update sidebar key badges
@@ -3345,13 +3342,19 @@ function updateTextOutputs() {
         <h2 style="margin: 0 0 0.35rem; font-size: 1.6rem; color: var(--text);">${escapeHtml(songTitle)}</h2>
         <div style="color: var(--text-muted); font-size: 1rem; margin-bottom: 0.75rem;">by ${escapeHtml(songArtist)}</div>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-          <span class="badge-mini key-badge">Key: ${escapeHtml(formatChordAccidental(currentSong.key || '--'))}</span>
+          <span class="badge-mini key-badge" style="cursor: pointer;" title="Click to toggle Flats (♭) / Sharps (♯)">Key: ${escapeHtml(formatChordAccidental(currentSong.key || '--'))}</span>
           <span class="badge-mini">Tempo: ${escapeHtml(String(currentSong.bpm || '--'))} BPM</span>
           <span class="badge-mini">Tuning: Standard (E A D G B E)</span>
         </div>
       </div>
       <div>${renderedRows.join('')}</div>
     `;
+
+    // Click on key badge toggles flats / sharps
+    const sheetKeyBadge = sheetRendered.querySelector('.key-badge');
+    if (sheetKeyBadge) {
+      sheetKeyBadge.addEventListener('click', toggleAccidentalMode);
+    }
 
     // Click on any word pair seeks audio & plays
     sheetRendered.querySelectorAll('.rendered-chord-word').forEach(pair => {
@@ -4357,17 +4360,17 @@ function escapeHtml(str) {
 }
 
 // Copy Chart
-document.getElementById('btn-copy').addEventListener('click', () => {
+document.getElementById('btn-copy')?.addEventListener('click', () => {
   const text = textOutput.value || textOutput.dataset.ug;
   navigator.clipboard.writeText(text).then(() => {
-    const orig = document.getElementById('btn-copy').textContent;
-    document.getElementById('btn-copy').textContent = '✅ Copied!';
-    setTimeout(() => { document.getElementById('btn-copy').textContent = orig; }, 1800);
+    const orig = document.getElementById('btn-copy')?.textContent || '📋 Copy';
+    if (document.getElementById('btn-copy')) document.getElementById('btn-copy').textContent = '✅ Copied!';
+    setTimeout(() => { if (document.getElementById('btn-copy')) document.getElementById('btn-copy').textContent = orig; }, 1800);
   });
 });
 
 // JSON Export
-document.getElementById('btn-export-json').addEventListener('click', () => {
+document.getElementById('btn-export-json')?.addEventListener('click', () => {
   if (!currentSong) return;
   const blob = new Blob([JSON.stringify(currentSong, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -4382,6 +4385,7 @@ document.getElementById('btn-export-json').addEventListener('click', () => {
 document.getElementById('btn-accidental-toggle')?.addEventListener('click', toggleAccidentalMode);
 document.getElementById('btn-accidental-toggle-tab')?.addEventListener('click', toggleAccidentalMode);
 document.getElementById('btn-accidental-toggle-sheet')?.addEventListener('click', toggleAccidentalMode);
+document.getElementById('meta-key')?.addEventListener('click', toggleAccidentalMode);
 document.getElementById('meta-key-pill')?.addEventListener('click', toggleAccidentalMode);
 
 // Initialize Accidental UI
