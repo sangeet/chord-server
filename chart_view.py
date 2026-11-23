@@ -1,7 +1,8 @@
 """
 Standalone Clean Chord Chart Generator (Ultimate Guitar Style).
 Provides distraction-free, responsive chord sheets with transpose, auto-scroll,
-and mobile/tablet touch optimization.
+audio playbar, multiple views (Sheet, Interactive, Plain Text, ChordPro),
+and a responsive, fast-switching song library sidebar for desktop and tablets.
 """
 
 import html
@@ -71,12 +72,10 @@ def chunk_bars_into_ug_phrases(bars):
     phrases = []
     current_phrase = []
     in_intro = True
-    section_counter = {"verse": 0, "chorus": 0}
     
     for i, bar in enumerate(bars):
         lyric = bar.get("lyrics", "").strip()
         has_lyric = bool(lyric)
-        has_chords = bool(bar.get("chords"))
         
         # Section transition check
         if in_intro and has_lyric:
@@ -93,7 +92,6 @@ def chunk_bars_into_ug_phrases(bars):
         
         should_break = False
         if not has_lyric:
-            # Check if next bar starts vocal
             next_has_lyric = (i + 1 < len(bars)) and bool(bars[i+1].get("lyrics", "").strip())
             if len(current_phrase) >= 4 or next_has_lyric:
                 should_break = True
@@ -200,11 +198,33 @@ def generate_ug_text(song_data, accidental='flat', semitones=0):
             
     return "\n".join(out)
 
-def render_clean_chart_html(song_data, accidental='flat'):
+def generate_chordpro_text(song_data, accidental='flat', semitones=0):
+    """Generates ChordPro format."""
+    bars = song_data.get("bars", [])
+    meta = song_data.get("metadata", {})
+    title = meta.get("title") or song_data.get("filename", "Song")
+    artist = meta.get("artist") or "Unknown Artist"
+    raw_key = song_data.get("key", "--")
+    key = transpose_chord_name(raw_key, semitones, accidental) if raw_key != "--" else "--"
+    bpm = song_data.get("bpm", "--")
+    
+    out = [f"{{title: {title}}}", f"{{artist: {artist}}}", f"{{key: {key}}}", f"{{tempo: {bpm}}}\n"]
+    for b in bars:
+        chords = b.get("chords", [])
+        ch_tag = " ".join([f"[{transpose_chord_name(c, semitones, accidental)}]" for c in chords]) if chords else ""
+        ly = b.get("lyrics", "").strip()
+        if ch_tag or ly:
+            out.append(f"{ch_tag} {ly}".strip())
+        if b.get("index", 0) % 4 == 0 and (ch_tag or ly):
+            out.append("")
+    return "\n".join(out)
+
+def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     """
     Renders a standalone, distraction-free Ultimate Guitar style HTML sheet
     optimized for music stands, tablets, printing, and live performance.
-    Defaults to Flats ('flat') with instant toggle to Sharps ('sharp').
+    Includes built-in audio player, responsive song library sidebar,
+    and instantaneous switcher between Sheet, Interactive Canvas, Plain Text, and ChordPro.
     """
     meta = song_data.get("metadata", {})
     title = meta.get("title") or song_data.get("filename", "Untitled")
@@ -213,11 +233,13 @@ def render_clean_chart_html(song_data, accidental='flat'):
     key = convert_chord_accidental(raw_key, accidental) if raw_key != "--" else "--"
     bpm = song_data.get("bpm", "--")
     song_id = song_data.get("song_id", "")
+    duration = song_data.get("duration", 0)
     
     plain_ug = generate_ug_text(song_data, accidental=accidental, semitones=0)
+    chordpro_ug = generate_chordpro_text(song_data, accidental=accidental, semitones=0)
     phrases = chunk_bars_into_ug_phrases(song_data.get("bars", []))
     
-    # Pre-render phrase rows for responsive HTML view
+    # 1. Pre-render Formatted Sheet Rows
     rendered_rows_html = []
     curr_sec = None
     
@@ -259,6 +281,40 @@ def render_clean_chart_html(song_data, accidental='flat'):
             
     content_html = "\n".join(rendered_rows_html)
 
+    # 2. Pre-render Interactive Canvas units (clickable with timestamps)
+    canvas_units_html = []
+    for phrase in phrases:
+        sec = phrase.get("section")
+        if sec:
+            canvas_units_html.append(f'<div class="section-heading">{html.escape(sec)}</div>')
+        p_bars = phrase["bars"]
+        unit_items = []
+        for b in p_bars:
+            chords = b.get("chords", [])
+            lyric = b.get("lyrics", "").strip()
+            ch_spans = []
+            for c in chords:
+                c_disp = convert_chord_accidental(c, accidental)
+                start_t = b.get("start", 0)
+                end_t = b.get("end", 0)
+                ch_spans.append(
+                    f'<span class="canvas-chord-pill" data-orig-chord="{html.escape(c)}" '
+                    f'data-start="{start_t}" data-end="{end_t}" title="{html.escape(c_disp)} (click to jump)">'
+                    f'{html.escape(c_disp)}</span>'
+                )
+            ch_str = " ".join(ch_spans)
+            ly_str = html.escape(lyric) if lyric else '&nbsp;'
+            unit_items.append(
+                f'<div class="canvas-unit">'
+                f'  <div class="canvas-chord-line">{ch_str if chords else "&nbsp;"}</div>'
+                f'  <div class="canvas-lyric-line">{ly_str}</div>'
+                f'</div>'
+            )
+        canvas_units_html.append(f'<div class="canvas-phrase-row">{"".join(unit_items)}</div>')
+    canvas_html = "\n".join(canvas_units_html)
+
+    all_songs_json = json.dumps(library_songs or [])
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -269,12 +325,14 @@ def render_clean_chart_html(song_data, accidental='flat'):
     :root {{
       --bg: #0b0f17;
       --card-bg: #131926;
+      --sidebar-bg: #0f1420;
       --text: #f1f5f9;
       --text-muted: #94a3b8;
       --chord-color: #38bdf8;
       --chord-bg: rgba(56, 189, 248, 0.12);
       --section-color: #c084fc;
       --border: rgba(255, 255, 255, 0.1);
+      --accent: #38bdf8;
       --font-mono: 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
       --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     }}
@@ -282,12 +340,14 @@ def render_clean_chart_html(song_data, accidental='flat'):
     body.light-theme {{
       --bg: #ffffff;
       --card-bg: #f8fafc;
+      --sidebar-bg: #f1f5f9;
       --text: #0f172a;
       --text-muted: #64748b;
       --chord-color: #0284c7;
       --chord-bg: rgba(2, 132, 199, 0.08);
       --section-color: #7e22ce;
       --border: rgba(0, 0, 0, 0.12);
+      --accent: #0284c7;
     }}
 
     * {{ box-sizing: border-box; }}
@@ -300,6 +360,180 @@ def render_clean_chart_html(song_data, accidental='flat'):
       font-family: var(--font-ui);
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }}
+
+    /* Layout with Responsive Sidebar */
+    .app-shell {{
+      display: flex;
+      min-height: 100vh;
+      position: relative;
+    }}
+
+    /* Sidebar */
+    .chart-sidebar {{
+      width: 290px;
+      flex-shrink: 0;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+      z-index: 120;
+      transition: all 0.25s ease;
+    }}
+
+    .chart-sidebar.collapsed {{
+      margin-left: -290px;
+    }}
+
+    .sidebar-top {{
+      padding: 0.75rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }}
+
+    .sidebar-title-row {{
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }}
+
+    .sidebar-title {{
+      font-weight: 700;
+      font-size: 0.92rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }}
+
+    .btn-close-sidebar {{
+      display: none;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 1.1rem;
+      cursor: pointer;
+      padding: 2px 6px;
+    }}
+
+    .sidebar-search {{
+      width: 100%;
+      background: rgba(0,0,0,0.25);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.4rem 0.65rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      outline: none;
+    }}
+    .sidebar-search:focus {{
+      border-color: var(--accent);
+    }}
+
+    .sidebar-chips {{
+      display: flex;
+      gap: 0.35rem;
+    }}
+
+    .filter-chip {{
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }}
+
+    .filter-chip:hover, .filter-chip.active {{
+      background: var(--chord-bg);
+      border-color: var(--accent);
+      color: var(--accent);
+    }}
+
+    .sidebar-song-scroll {{
+      flex: 1;
+      overflow-y: auto;
+      padding: 0.4rem;
+    }}
+
+    .sidebar-song-item {{
+      padding: 0.5rem 0.65rem;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-bottom: 0.25rem;
+      border: 1px solid transparent;
+      transition: background 0.15s ease;
+      text-decoration: none;
+      display: block;
+      color: inherit;
+    }}
+
+    .sidebar-song-item:hover {{
+      background: rgba(255,255,255,0.06);
+    }}
+
+    .sidebar-song-item.active {{
+      background: var(--chord-bg);
+      border-color: rgba(56, 189, 248, 0.4);
+    }}
+
+    .song-item-t {{
+      font-weight: 600;
+      font-size: 0.86rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }}
+
+    .song-item-a {{
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }}
+
+    .song-item-m {{
+      display: flex;
+      gap: 0.35rem;
+      align-items: center;
+      margin-top: 3px;
+      font-size: 0.7rem;
+    }}
+
+    .badge-key {{
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }}
+
+    .sidebar-backdrop {{
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      z-index: 115;
+      backdrop-filter: blur(2px);
+    }}
+
+    /* Main Chart Content Area */
+    .chart-content-area {{
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
     }}
 
     /* Sticky Top Control Toolbar */
@@ -310,18 +544,19 @@ def render_clean_chart_html(song_data, accidental='flat'):
       background: var(--card-bg);
       border-bottom: 1px solid var(--border);
       backdrop-filter: blur(8px);
-      padding: 0.6rem 1.25rem;
+      padding: 0.45rem 1rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 0.75rem;
+      gap: 0.6rem;
+      flex-wrap: wrap;
       box-shadow: 0 4px 12px rgba(0,0,0,0.25);
     }}
 
     .toolbar-group {{
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: 0.35rem;
       flex-wrap: wrap;
     }}
 
@@ -329,16 +564,17 @@ def render_clean_chart_html(song_data, accidental='flat'):
       background: rgba(255,255,255,0.06);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 0.35rem 0.65rem;
+      padding: 0.3rem 0.55rem;
       border-radius: 6px;
-      font-size: 0.82rem;
+      font-size: 0.78rem;
       font-weight: 500;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 0.35rem;
+      gap: 0.3rem;
       transition: all 0.15s ease;
       text-decoration: none;
+      white-space: nowrap;
     }}
 
     .btn:hover {{
@@ -352,74 +588,115 @@ def render_clean_chart_html(song_data, accidental='flat'):
       color: var(--chord-color);
     }}
 
-    /* Sheet Container */
+    /* Compact Audio Player in Toolbar */
+    .clean-audio-bar {{
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: rgba(0,0,0,0.25);
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }}
+
+    .clean-audio-bar .btn-play {{
+      background: var(--accent);
+      border: none;
+      color: #000;
+      font-weight: 700;
+      border-radius: 4px;
+      padding: 0.2rem 0.5rem;
+      cursor: pointer;
+      font-size: 0.75rem;
+    }}
+
+    .clean-audio-time {{
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      min-width: 70px;
+    }}
+
+    .clean-audio-seek {{
+      width: 90px;
+      cursor: pointer;
+      accent-color: var(--accent);
+    }}
+
+    /* Sheet Wrapper */
     .sheet-wrapper {{
-      max-width: 900px;
+      max-width: 920px;
       margin: 0 auto;
-      padding: 2rem 1.5rem 6rem;
+      padding: 1.5rem 1.25rem 6rem;
+      width: 100%;
     }}
 
     /* Header */
     .sheet-header {{
       border-bottom: 1px solid var(--border);
-      padding-bottom: 1.25rem;
-      margin-bottom: 2rem;
+      padding-bottom: 0.85rem;
+      margin-bottom: 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 0.75rem;
     }}
 
     .song-title {{
-      margin: 0 0 0.35rem 0;
-      font-size: 1.85rem;
+      margin: 0 0 0.25rem 0;
+      font-size: 1.65rem;
       font-weight: 700;
       letter-spacing: -0.02em;
     }}
 
     .song-artist {{
-      margin: 0 0 0.85rem 0;
-      font-size: 1.15rem;
+      margin: 0;
+      font-size: 1.05rem;
       color: var(--text-muted);
     }}
 
     .meta-pills {{
       display: flex;
-      gap: 0.5rem;
+      gap: 0.4rem;
       flex-wrap: wrap;
     }}
 
     .pill {{
       background: rgba(255,255,255,0.05);
       border: 1px solid var(--border);
-      padding: 0.2rem 0.55rem;
+      padding: 0.2rem 0.5rem;
       border-radius: 4px;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-family: var(--font-mono);
       color: var(--text-muted);
     }}
 
-    /* Section Headings like [Intro], [Verse 1] */
+    /* Section Headings */
     .section-heading {{
       color: var(--section-color);
       font-weight: 700;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       font-family: var(--font-mono);
-      margin: 1.75rem 0 0.6rem 0;
+      margin: 1.5rem 0 0.5rem 0;
       text-transform: uppercase;
       letter-spacing: 0.05em;
     }}
 
-    /* Responsive Chords Over Lyrics Lines */
+    /* Responsive Chords Over Lyrics Lines (Formatted Sheet) */
     .phrase-line {{
       display: flex;
       flex-wrap: wrap;
       align-items: flex-end;
-      margin-bottom: 0.75rem;
-      row-gap: 0.65rem;
+      margin-bottom: 0.7rem;
+      row-gap: 0.5rem;
     }}
 
     .chord-word-pair {{
       display: inline-flex;
       flex-direction: column;
       vertical-align: bottom;
-      margin-right: 0.45rem;
+      margin-right: 0.4rem;
     }}
 
     .chord-slot {{
@@ -450,28 +727,116 @@ def render_clean_chart_html(song_data, accidental='flat'):
       font-family: var(--font-mono);
       font-weight: 700;
       color: var(--chord-color);
-      font-size: 1.05rem;
-      margin: 0.5rem 0 1rem;
+      font-size: 1rem;
+      margin: 0.4rem 0 0.8rem;
       letter-spacing: 0.15em;
     }}
 
-    /* Monospace Text View (Toggleable) */
-    #text-view-container {{
+    /* Interactive Canvas View */
+    #canvas-view-container {{
+      display: none;
+    }}
+
+    .canvas-phrase-row {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }}
+
+    .canvas-unit {{
+      display: inline-flex;
+      flex-direction: column;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      padding: 0.4rem 0.5rem;
+      border-radius: 6px;
+    }}
+
+    .canvas-chord-line {{
+      min-height: 1.3rem;
+    }}
+
+    .canvas-chord-pill {{
+      display: inline-block;
+      background: var(--chord-bg);
+      color: var(--chord-color);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.82rem;
+      padding: 1px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      margin-right: 0.3rem;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      transition: all 0.15s ease;
+    }}
+
+    .canvas-chord-pill:hover {{
+      transform: translateY(-1px);
+      box-shadow: 0 2px 6px rgba(56, 189, 248, 0.4);
+    }}
+
+    .canvas-chord-pill.active-chord {{
+      background: #38bdf8;
+      color: #000;
+      box-shadow: 0 0 10px #38bdf8;
+    }}
+
+    .canvas-lyric-line {{
+      font-size: 0.95rem;
+      color: var(--text);
+      margin-top: 0.2rem;
+    }}
+
+    /* Monospace Text View & ChordPro */
+    #text-view-container, #chordpro-view-container {{
       display: none;
       width: 100%;
-      background: transparent;
-      border: none;
+      background: rgba(0,0,0,0.2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 1.25rem;
       font-family: var(--font-mono);
-      font-size: 1rem;
+      font-size: 0.95rem;
       color: var(--text);
       white-space: pre-wrap;
       word-break: break-word;
       line-height: 1.6;
     }}
 
+    /* Tablet and Mobile Media Queries */
+    @media (max-width: 899px) {{
+      .chart-sidebar {{
+        position: fixed;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        height: 100vh;
+        transform: translateX(-100%);
+        box-shadow: 4px 0 24px rgba(0,0,0,0.6);
+      }}
+
+      .chart-sidebar.open {{
+        transform: translateX(0);
+      }}
+
+      .sidebar-backdrop.active {{
+        display: block;
+      }}
+
+      .btn-close-sidebar {{
+        display: block;
+      }}
+
+      .sheet-wrapper {{
+        padding: 1rem 0.75rem 5rem;
+      }}
+    }}
+
     /* Print Styles */
     @media print {{
-      .top-toolbar {{ display: none !important; }}
+      .top-toolbar, .chart-sidebar, .sidebar-backdrop {{ display: none !important; }}
       body {{ background: #fff !important; color: #000 !important; }}
       .sheet-wrapper {{ padding: 0 !important; max-width: 100% !important; }}
       .chord-slot, .chord-tag, .chord-only-line {{ color: #000 !important; font-weight: bold !important; }}
@@ -482,63 +847,109 @@ def render_clean_chart_html(song_data, accidental='flat'):
   </style>
 </head>
 <body>
-
-  <!-- Sticky Top Toolbar -->
-  <header class="top-toolbar">
-    <div class="toolbar-group">
-      <a href="/" class="btn" title="Back to Chord Finder App">← Back to App</a>
-      <button class="btn" id="btn-theme" title="Toggle Light / Dark Paper Theme">🌓 Theme</button>
-    </div>
-
-    <div class="toolbar-group">
-      <!-- Accidental Toggle: Flats vs Sharps -->
-      <button class="btn active" id="btn-accidental-toggle" title="Toggle Enharmonic: Flats (♭) / Sharps (♯)">
-        <span id="accidental-icon">♭</span> <span id="accidental-label">Flats</span>
-      </button>
-
-      <!-- Transpose -->
-      <button class="btn" id="btn-transpose-down" title="Transpose Down 1 Semitone">♭ -1</button>
-      <span class="btn" id="transpose-label" style="cursor: default; font-family: var(--font-mono); font-weight: 700;">Key: {html.escape(key)}</span>
-      <button class="btn" id="btn-transpose-up" title="Transpose Up 1 Semitone">♯ +1</button>
-      <button class="btn" id="btn-transpose-reset" title="Reset Transposition" style="font-size: 0.75rem;">Reset</button>
-
-      <!-- Font Sizing -->
-      <button class="btn" id="btn-font-down" title="Decrease Font Size">A-</button>
-      <button class="btn" id="btn-font-up" title="Increase Font Size">A+</button>
-
-      <!-- Auto Scroll -->
-      <button class="btn" id="btn-autoscroll" title="Hands-free auto-scroll for playing">📜 Auto-Scroll</button>
-
-      <!-- View Toggle -->
-      <button class="btn" id="btn-toggle-view" title="Toggle between Formatted Sheet and Plain Text">🔤 Plain Text</button>
-
-      <!-- Copy / Print -->
-      <button class="btn" id="btn-copy" title="Copy UG Plain Text">📋 Copy</button>
-      <button class="btn" id="btn-print" title="Print Sheet Music">🖨️ Print</button>
-    </div>
-  </header>
-
-  <!-- Sheet Music Content -->
-  <main class="sheet-wrapper" id="sheet-wrapper">
-    <div class="sheet-header">
-      <h1 class="song-title">{html.escape(title)}</h1>
-      <div class="song-artist">by {html.escape(artist)}</div>
-      <div class="meta-pills">
-        <span class="pill" id="meta-key-pill" title="Click to toggle Flats / Sharps" style="cursor: pointer;">Key: {html.escape(key)}</span>
-        <span class="pill">Tempo: {html.escape(str(bpm))} BPM</span>
-        <span class="pill">Tuning: Standard (E A D G B E)</span>
-        <span class="pill">Authentic UG Format</span>
+  <div class="app-shell">
+    <!-- Song Library Sidebar -->
+    <aside class="chart-sidebar" id="chart-sidebar">
+      <div class="sidebar-top">
+        <div class="sidebar-title-row">
+          <span class="sidebar-title">📚 Song Library</span>
+          <button class="btn-close-sidebar" id="btn-close-sidebar" title="Close Sidebar">✕</button>
+        </div>
+        <input type="text" class="sidebar-search" id="sidebar-search" placeholder="🔍 Search songs...">
+        <div class="sidebar-chips">
+          <button class="filter-chip active" data-filter="favorites" id="chip-fav">⭐ Fav</button>
+          <button class="filter-chip" data-filter="all" id="chip-all">All</button>
+          <button class="filter-chip" data-filter="youtube" id="chip-yt">▶ YT</button>
+        </div>
       </div>
-    </div>
+      <div class="sidebar-song-scroll" id="sidebar-song-list">
+        <!-- Rendered by JS -->
+      </div>
+    </aside>
 
-    <!-- Rendered Chord Sheet -->
-    <div id="rich-sheet-container">
-      {content_html}
-    </div>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
-    <!-- Plain Text Monospace Container -->
-    <pre id="text-view-container">{html.escape(plain_ug)}</pre>
-  </main>
+    <!-- Main Content -->
+    <div class="chart-content-area">
+      <!-- Sticky Top Control Toolbar -->
+      <header class="top-toolbar">
+        <div class="toolbar-group">
+          <button class="btn" id="btn-toggle-sidebar" title="Toggle Song Library Sidebar">
+            <span>☰</span> <span>Songs</span>
+          </button>
+          <a href="/songs/{song_id}" class="btn" title="Open in Main Editor">✏️ Editor</a>
+
+          <!-- Audio Player -->
+          <div class="clean-audio-bar">
+            <button class="btn-play" id="btn-audio-play">▶</button>
+            <span class="clean-audio-time" id="clean-audio-time">0:00 / 0:00</span>
+            <input type="range" class="clean-audio-seek" id="clean-audio-seek" min="0" max="100" value="0" step="0.1">
+            <audio id="clean-audio" src="/api/songs/{song_id}/audio" preload="metadata"></audio>
+          </div>
+        </div>
+
+        <div class="toolbar-group">
+          <!-- View Modes -->
+          <button class="btn active" id="btn-view-rich" title="Formatted Sheet Music">🎨 Sheet</button>
+          <button class="btn" id="btn-view-canvas" title="Interactive Clickable Chords">✋ Canvas</button>
+          <button class="btn" id="btn-view-plain" title="Monospace Plain Text">🔤 Plain</button>
+          <button class="btn" id="btn-view-chordpro" title="ChordPro Text">📄 ChordPro</button>
+
+          <!-- Accidental Toggle -->
+          <button class="btn" id="btn-accidental-toggle" title="Toggle Enharmonic: Flats (♭) / Sharps (♯)">
+            <span id="accidental-icon">♭</span> <span id="accidental-label">Flats</span>
+          </button>
+
+          <!-- Transpose -->
+          <button class="btn" id="btn-transpose-down" title="Transpose Down 1 Semitone">♭ -1</button>
+          <span class="btn" id="transpose-label" style="cursor: default; font-family: var(--font-mono); font-weight: 700;">Key: {html.escape(key)}</span>
+          <button class="btn" id="btn-transpose-up" title="Transpose Up 1 Semitone">♯ +1</button>
+          <button class="btn" id="btn-transpose-reset" title="Reset Transposition" style="font-size: 0.75rem;">Reset</button>
+
+          <!-- Font Sizing -->
+          <button class="btn" id="btn-font-down" title="Decrease Font Size">A-</button>
+          <button class="btn" id="btn-font-up" title="Increase Font Size">A+</button>
+
+          <!-- Auto Scroll -->
+          <button class="btn" id="btn-autoscroll" title="Hands-free auto-scroll">📜 Scroll</button>
+          <button class="btn" id="btn-theme" title="Toggle Light / Dark Theme">🌓</button>
+          <button class="btn" id="btn-copy" title="Copy Current View Text">📋 Copy</button>
+          <button class="btn" id="btn-print" title="Print Sheet Music">🖨️</button>
+        </div>
+      </header>
+
+      <!-- Sheet Music Content -->
+      <main class="sheet-wrapper" id="sheet-wrapper">
+        <div class="sheet-header">
+          <div>
+            <h1 class="song-title">{html.escape(title)}</h1>
+            <div class="song-artist">by {html.escape(artist)}</div>
+          </div>
+          <div class="meta-pills">
+            <span class="pill" id="meta-key-pill" title="Click to toggle Flats / Sharps" style="cursor: pointer;">Key: {html.escape(key)}</span>
+            <span class="pill">Tempo: {html.escape(str(bpm))} BPM</span>
+            <span class="pill">Tuning: Standard (E A D G B E)</span>
+          </div>
+        </div>
+
+        <!-- View 1: Formatted Sheet -->
+        <div id="rich-sheet-container">
+          {content_html}
+        </div>
+
+        <!-- View 2: Interactive Canvas -->
+        <div id="canvas-view-container">
+          {canvas_html}
+        </div>
+
+        <!-- View 3: Plain Text Monospace Container -->
+        <pre id="text-view-container">{html.escape(plain_ug)}</pre>
+
+        <!-- View 4: ChordPro Container -->
+        <pre id="chordpro-view-container">{html.escape(chordpro_ug)}</pre>
+      </main>
+    </div>
+  </div>
 
   <script>
     const SEMITONES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -546,11 +957,15 @@ def render_clean_chart_html(song_data, accidental='flat'):
     const FLAT_TO_SHARP   = {{ 'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#' }};
     const SHARP_TO_FLAT   = {{ 'C#': 'Db', 'D#': 'Eb', 'F#': 'Gb', 'G#': 'Ab', 'A#': 'Bb' }};
     const RAW_SONG_DATA   = {json.dumps(song_data)};
+    const CURRENT_SONG_ID = "{html.escape(song_id)}";
     const BASE_KEY        = "{html.escape(raw_key)}";
+    const ALL_LIBRARY_SONGS = {all_songs_json};
 
     let currentTranspose = 0;
     let baseFontSize = 1.05;
     let currentAccidental = localStorage.getItem('accidental_mode') || 'flat';
+    let currentActiveView = 'rich';
+    let currentFilter = 'favorites';
 
     function transposeChord(chord, semitones, mode = currentAccidental) {{
       if (!chord || chord === '--') return chord;
@@ -584,7 +999,8 @@ def render_clean_chart_html(song_data, accidental='flat'):
         if (accBtn) accBtn.classList.remove('active');
       }}
 
-      document.querySelectorAll('.chord-tag').forEach(tag => {{
+      // Update rich sheet & canvas chord tags
+      document.querySelectorAll('.chord-tag, .canvas-chord-pill').forEach(tag => {{
         const orig = tag.dataset.origChord;
         if (orig) {{
           tag.textContent = transposeChord(orig, currentTranspose, currentAccidental);
@@ -597,6 +1013,8 @@ def render_clean_chart_html(song_data, accidental='flat'):
       document.getElementById('meta-key-pill').textContent = `Key: ${{newKey}}`;
 
       rebuildPlainText();
+      rebuildChordProText();
+      renderSidebarList();
     }}
 
     function rebuildPlainText() {{
@@ -638,14 +1056,10 @@ def render_clean_chart_html(song_data, accidental='flat'):
         let shouldBreak = false;
         if (!hasLyric) {{
           const nextHasLyric = (i + 1 < bars.length) && Boolean((bars[i + 1].lyrics || '').trim());
-          if (currentPhrase.length >= 4 || nextHasLyric) {{
-            shouldBreak = true;
-          }}
+          if (currentPhrase.length >= 4 || nextHasLyric) shouldBreak = true;
         }} else {{
           const totalLen = currentPhrase.reduce((acc, b) => acc + (b.lyrics || '').trim().length, 0);
-          if (currentPhrase.length >= 2 || totalLen >= 42 || /[.!?,;:]$/.test(lyric)) {{
-            shouldBreak = true;
-          }}
+          if (currentPhrase.length >= 2 || totalLen >= 42 || /[.!?,;:]$/.test(lyric)) shouldBreak = true;
         }}
 
         if (shouldBreak) {{
@@ -718,15 +1132,37 @@ def render_clean_chart_html(song_data, accidental='flat'):
       textView.textContent = out.join('\n');
     }}
 
-    function applyTranspose(delta) {{
-      currentTranspose += delta;
-      updateSheet();
+    function rebuildChordProText() {{
+      const cpView = document.getElementById('chordpro-view-container');
+      if (!cpView || !RAW_SONG_DATA) return;
+      const bars = RAW_SONG_DATA.bars || [];
+      const meta = RAW_SONG_DATA.metadata || {{}};
+      const title = meta.title || RAW_SONG_DATA.filename || 'Song';
+      const artist = meta.artist || 'Unknown Artist';
+      const key = transposeChord(BASE_KEY, currentTranspose, currentAccidental);
+      const bpm = RAW_SONG_DATA.bpm || '--';
+
+      const lines = [`{{title: ${{title}}}}`, `{{artist: ${{artist}}}}`, `{{key: ${{key}}}}`, `{{tempo: ${{bpm}}}}\n`];
+      for (const b of bars) {{
+        const chords = b.chords || [];
+        const chTag = chords.length ? chords.map(c => `[${{transposeChord(c, currentTranspose, currentAccidental)}}]`).join(' ') : '';
+        const ly = (b.lyrics || '').trim();
+        if (chTag || ly) {{
+          lines.push(`${{chTag}} ${{ly}}`.trim());
+        }}
+        if (b.index % 4 === 0 && (chTag || ly)) {{
+          lines.push('');
+        }}
+      }}
+      cpView.textContent = lines.join('\n');
     }}
 
-    document.getElementById('btn-transpose-up').addEventListener('click', () => applyTranspose(1));
-    document.getElementById('btn-transpose-down').addEventListener('click', () => applyTranspose(-1));
-    document.getElementById('btn-transpose-reset').addEventListener('click', () => applyTranspose(-currentTranspose));
+    // Transpose Buttons
+    document.getElementById('btn-transpose-up').addEventListener('click', () => {{ currentTranspose += 1; updateSheet(); }});
+    document.getElementById('btn-transpose-down').addEventListener('click', () => {{ currentTranspose -= 1; updateSheet(); }});
+    document.getElementById('btn-transpose-reset').addEventListener('click', () => {{ currentTranspose = 0; updateSheet(); }});
 
+    // Accidental Toggle
     document.getElementById('btn-accidental-toggle').addEventListener('click', () => {{
       currentAccidental = currentAccidental === 'flat' ? 'sharp' : 'flat';
       localStorage.setItem('accidental_mode', currentAccidental);
@@ -736,9 +1172,6 @@ def render_clean_chart_html(song_data, accidental='flat'):
     document.getElementById('meta-key-pill').addEventListener('click', () => {{
       document.getElementById('btn-accidental-toggle').click();
     }});
-
-    // Initialize
-    updateSheet();
 
     // Font Sizing
     document.getElementById('btn-font-up').addEventListener('click', () => {{
@@ -758,27 +1191,54 @@ def render_clean_chart_html(song_data, accidental='flat'):
       document.body.classList.toggle('light-theme');
     }});
 
-    // View Toggle
+    // View Switching
     const richView = document.getElementById('rich-sheet-container');
+    const canvasView = document.getElementById('canvas-view-container');
     const textView = document.getElementById('text-view-container');
-    const toggleBtn = document.getElementById('btn-toggle-view');
+    const cpView = document.getElementById('chordpro-view-container');
 
-    toggleBtn.addEventListener('click', () => {{
-      if (richView.style.display === 'none') {{
+    const btnRich = document.getElementById('btn-view-rich');
+    const btnCanvas = document.getElementById('btn-view-canvas');
+    const btnPlain = document.getElementById('btn-view-plain');
+    const btnChordpro = document.getElementById('btn-view-chordpro');
+
+    function switchView(mode) {{
+      currentActiveView = mode;
+      [btnRich, btnCanvas, btnPlain, btnChordpro].forEach(b => b.classList.remove('active'));
+      richView.style.display = 'none';
+      canvasView.style.display = 'none';
+      textView.style.display = 'none';
+      cpView.style.display = 'none';
+
+      if (mode === 'rich') {{
         richView.style.display = 'block';
-        textView.style.display = 'none';
-        toggleBtn.textContent = '🔤 Plain Text';
-      }} else {{
-        richView.style.display = 'none';
+        btnRich.classList.add('active');
+      }} else if (mode === 'canvas') {{
+        canvasView.style.display = 'block';
+        btnCanvas.classList.add('active');
+      }} else if (mode === 'plain') {{
         textView.style.display = 'block';
-        toggleBtn.textContent = '🎨 Rich Sheet';
+        btnPlain.classList.add('active');
+      }} else if (mode === 'chordpro') {{
+        cpView.style.display = 'block';
+        btnChordpro.classList.add('active');
       }}
-    }});
+    }}
 
-    // Copy Plain Text
+    btnRich.addEventListener('click', () => switchView('rich'));
+    btnCanvas.addEventListener('click', () => switchView('canvas'));
+    btnPlain.addEventListener('click', () => switchView('plain'));
+    btnChordpro.addEventListener('click', () => switchView('chordpro'));
+
+    // Copy Content
     document.getElementById('btn-copy').addEventListener('click', () => {{
-      const text = textView.textContent;
-      navigator.clipboard.writeText(text).then(() => {{
+      let textToCopy = '';
+      if (currentActiveView === 'chordpro') {{
+        textToCopy = cpView.textContent;
+      }} else {{
+        textToCopy = textView.textContent;
+      }}
+      navigator.clipboard.writeText(textToCopy).then(() => {{
         const orig = document.getElementById('btn-copy').textContent;
         document.getElementById('btn-copy').textContent = '✅ Copied!';
         setTimeout(() => {{ document.getElementById('btn-copy').textContent = orig; }}, 1800);
@@ -786,35 +1246,175 @@ def render_clean_chart_html(song_data, accidental='flat'):
     }});
 
     // Print
-    document.getElementById('btn-print').addEventListener('click', () => {{
-      window.print();
-    }});
+    document.getElementById('btn-print').addEventListener('click', () => window.print());
 
-    // Auto-Scroll for live performance
+    // Auto-Scroll
     let scrollInterval = null;
-    let scrollSpeed = 1;
     const autoScrollBtn = document.getElementById('btn-autoscroll');
-
     autoScrollBtn.addEventListener('click', () => {{
       if (scrollInterval) {{
         clearInterval(scrollInterval);
         scrollInterval = null;
         autoScrollBtn.classList.remove('active');
-        autoScrollBtn.textContent = '📜 Auto-Scroll';
+        autoScrollBtn.textContent = '📜 Scroll';
       }} else {{
         autoScrollBtn.classList.add('active');
-        autoScrollBtn.textContent = '⏸ Pause Scroll';
+        autoScrollBtn.textContent = '⏸ Pause';
         scrollInterval = setInterval(() => {{
           window.scrollBy({{ top: 1, behavior: 'auto' }});
           if ((window.innerHeight + window.scrollY) >= document.body.offsetHeight) {{
             clearInterval(scrollInterval);
             scrollInterval = null;
             autoScrollBtn.classList.remove('active');
-            autoScrollBtn.textContent = '📜 Auto-Scroll';
+            autoScrollBtn.textContent = '📜 Scroll';
           }}
         }}, 40);
       }}
     }});
+
+    // Audio Playback
+    const cleanAudio = document.getElementById('clean-audio');
+    const btnAudioPlay = document.getElementById('btn-audio-play');
+    const audioTimeDisp = document.getElementById('clean-audio-time');
+    const audioSeekSlider = document.getElementById('clean-audio-seek');
+
+    function fmtTime(sec) {{
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${{m}}:${{s < 10 ? '0' : ''}}${{s}}`;
+    }}
+
+    btnAudioPlay.addEventListener('click', () => {{
+      if (cleanAudio.paused) {{
+        cleanAudio.play();
+        btnAudioPlay.textContent = '⏸';
+      }} else {{
+        cleanAudio.pause();
+        btnAudioPlay.textContent = '▶';
+      }}
+    }});
+
+    cleanAudio.addEventListener('timeupdate', () => {{
+      const cur = cleanAudio.currentTime;
+      const dur = cleanAudio.duration || {duration} || 1;
+      audioTimeDisp.textContent = `${{fmtTime(cur)}} / ${{fmtTime(dur)}}`;
+      audioSeekSlider.value = (cur / dur) * 100;
+
+      // Highlight active chord in Canvas mode
+      document.querySelectorAll('.canvas-chord-pill').forEach(pill => {{
+        const st = parseFloat(pill.dataset.start);
+        const en = parseFloat(pill.dataset.end);
+        if (!isNaN(st) && !isNaN(en)) {{
+          pill.classList.toggle('active-chord', cur >= st && cur < en);
+        }}
+      }});
+    }});
+
+    cleanAudio.addEventListener('ended', () => {{
+      btnAudioPlay.textContent = '▶';
+    }});
+
+    audioSeekSlider.addEventListener('input', (e) => {{
+      const dur = cleanAudio.duration || {duration} || 1;
+      cleanAudio.currentTime = (e.target.value / 100) * dur;
+    }});
+
+    // Clicking chord pill in Canvas seeks audio
+    document.querySelectorAll('.canvas-chord-pill').forEach(pill => {{
+      pill.addEventListener('click', () => {{
+        const st = parseFloat(pill.dataset.start);
+        if (!isNaN(st)) {{
+          cleanAudio.currentTime = st;
+          cleanAudio.play();
+          btnAudioPlay.textContent = '⏸';
+        }}
+      }});
+    }});
+
+    // Sidebar Functionality
+    const sidebarEl = document.getElementById('chart-sidebar');
+    const backdropEl = document.getElementById('sidebar-backdrop');
+    const toggleSidebarBtn = document.getElementById('btn-toggle-sidebar');
+    const closeSidebarBtn = document.getElementById('btn-close-sidebar');
+    const sidebarSearch = document.getElementById('sidebar-search');
+    const songListEl = document.getElementById('sidebar-song-list');
+
+    function toggleSidebar() {{
+      const isMobile = window.innerWidth <= 899;
+      if (isMobile) {{
+        sidebarEl.classList.toggle('open');
+        backdropEl.classList.toggle('active', sidebarEl.classList.contains('open'));
+      }} else {{
+        sidebarEl.classList.toggle('collapsed');
+      }}
+    }}
+
+    toggleSidebarBtn.addEventListener('click', toggleSidebar);
+    closeSidebarBtn.addEventListener('click', toggleSidebar);
+    backdropEl.addEventListener('click', toggleSidebar);
+
+    // Filter Chips
+    document.querySelectorAll('.sidebar-chips .filter-chip').forEach(chip => {{
+      chip.addEventListener('click', () => {{
+        document.querySelectorAll('.sidebar-chips .filter-chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        currentFilter = chip.dataset.filter;
+        renderSidebarList();
+      }});
+    }});
+
+    sidebarSearch.addEventListener('input', renderSidebarList);
+
+    function renderSidebarList() {{
+      const query = (sidebarSearch.value || '').trim().toLowerCase();
+      let list = ALL_LIBRARY_SONGS;
+
+      if (currentFilter === 'favorites') {{
+        list = list.filter(s => s.is_favorite);
+      }} else if (currentFilter === 'youtube') {{
+        list = list.filter(s => s.is_youtube);
+      }}
+
+      if (query) {{
+        list = list.filter(s => 
+          (s.title && s.title.toLowerCase().includes(query)) ||
+          (s.artist && s.artist.toLowerCase().includes(query)) ||
+          (s.filename && s.filename.toLowerCase().includes(query))
+        );
+      }}
+
+      songListEl.innerHTML = '';
+      if (!list.length) {{
+        songListEl.innerHTML = '<div style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:1.5rem 0.5rem;">No songs found.</div>';
+        return;
+      }}
+
+      list.forEach(s => {{
+        const a = document.createElement('a');
+        a.href = `/songs/${{s.song_id}}/chart`;
+        a.className = 'sidebar-song-item' + (s.song_id === CURRENT_SONG_ID ? ' active' : '');
+        const dispKey = transposeChord(s.key || '--', 0, currentAccidental);
+        const isYt = s.is_youtube ? '<span style="color:#f87171;">▶ YT</span> • ' : '';
+        const isFav = s.is_favorite ? '⭐ ' : '';
+        a.innerHTML = `
+          <div class="song-item-t">${{isFav}}${{escapeHtml(s.title || s.filename)}}</div>
+          <div class="song-item-a">${{escapeHtml(s.artist || 'Unknown Artist')}}</div>
+          <div class="song-item-m">
+            <span class="badge-key">${{dispKey}}</span>
+            <span>${{s.bpm ? s.bpm + ' BPM' : ''}}</span>
+            <span>${{isYt}}${{fmtTime(s.duration || 0)}}</span>
+          </div>
+        `;
+        songListEl.appendChild(a);
+      }});
+    }}
+
+    function escapeHtml(str) {{
+      return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }}
+
+    // Initial load
+    updateSheet();
   </script>
 </body>
 </html>
