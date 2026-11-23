@@ -112,11 +112,105 @@ async def toggle_favorite_endpoint(song_id: str):
         raise HTTPException(status_code=404, detail="Song not found")
     return JSONResponse({"song_id": song_id, "is_favorite": new_fav})
 
+def clean_youtube_title(raw_title, uploader=""):
+    """Extracts clean artist and title from YouTube video title and channel."""
+    import re
+    title = raw_title or ""
+    patterns = [
+        r'\[.*?\]',
+        r'\(official\s*(?:music)?\s*(?:video|audio|lyric|lyrics|track|hd|4k)?\)',
+        r'\(lyric\s*video\)',
+        r'\(audio\)',
+        r'\(visualizer\)',
+        r'\|.*$',
+        r'ft\..*$',
+        r'feat\..*$'
+    ]
+    for p in patterns:
+        title = re.sub(p, '', title, flags=re.IGNORECASE)
+    title = title.strip()
+
+    artist = uploader or "Unknown Artist"
+    if " - " in title:
+        parts = title.split(" - ", 1)
+        artist = parts[0].strip()
+        title = parts[1].strip()
+
+    return artist, title
+
+def auto_sync_lyrics_for_song(bars, metadata, original_filename=""):
+    """
+    Attempts to fetch and align lyrics automatically:
+    1. Check embedded lyrics from metadata.
+    2. If absent, search syncedlyrics online using artist + title.
+    3. Aligns timestamped LRC lyrics directly into bars.
+    Returns:
+        dict with updated bars, lrc_lyrics, full_transcript, lyrics_source, lyrics_aligned
+    """
+    import lyrics_transcriber
+    import syncedlyrics
+
+    # 1. Embedded lyrics
+    emb = metadata.get("embedded_lyrics")
+    if emb and ("[" in emb and "]" in emb):
+        try:
+            print("📄 Found embedded metadata lyrics, aligning to bars...")
+            b_aligned, full_t = lyrics_transcriber.align_lrc_to_bars(bars, emb)
+            return {
+                "bars": b_aligned,
+                "lrc_lyrics": emb,
+                "full_transcript": full_t,
+                "lyrics_source": "metadata",
+                "lyrics_aligned": True
+            }
+        except Exception as e:
+            print(f"Error aligning embedded lyrics: {e}")
+
+    # 2. Online search
+    artist = metadata.get("artist")
+    title = metadata.get("title")
+    query = ""
+    if artist and artist != "Unknown Artist" and title and title != "--":
+        query = f"{artist} - {title}"
+    elif title and title != "--":
+        query = title
+    elif original_filename:
+        query = os.path.splitext(original_filename)[0]
+
+    if query:
+        print(f"🌐 Auto-searching synced lyrics online for '{query}'...")
+        try:
+            lrc_text = syncedlyrics.search(query, synced_only=True)
+            if not lrc_text:
+                lrc_text = syncedlyrics.search(query, synced_only=False)
+            if lrc_text:
+                b_aligned, full_t = lyrics_transcriber.align_lrc_to_bars(bars, lrc_text)
+                print(f"✅ Automatically found and aligned lyrics for '{query}'")
+                return {
+                    "bars": b_aligned,
+                    "lrc_lyrics": lrc_text,
+                    "full_transcript": full_t,
+                    "lyrics_source": "syncedlyrics_api",
+                    "lyrics_aligned": True
+                }
+            else:
+                print(f"ℹ️ No synced lyrics found online for '{query}'")
+        except Exception as e:
+            print(f"Auto-fetch syncedlyrics failed for '{query}': {e}")
+
+    return {
+        "bars": bars,
+        "lrc_lyrics": "",
+        "full_transcript": "",
+        "lyrics_source": None,
+        "lyrics_aligned": False
+    }
+
 @app.post("/api/songs/{song_id}/fetch_syncedlyrics")
 async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default={})):
     """
     Fetch synced LRC lyrics from online sources or use embedded metadata lyrics,
-    and instantly align words into musical bars.
+    supporting custom manual search queries across providers (LRCLIB, NetEase, Musixmatch).
     """
     song_data = lm.get_cached_song(song_id)
     if not song_data:
@@ -126,52 +220,55 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
     import syncedlyrics
 
     meta = song_data.get("metadata", {})
-    query = payload.get("query")
+    query = payload.get("query", "").strip()
+    title = payload.get("title", "").strip()
+    artist = payload.get("artist", "").strip()
     use_embedded_only = payload.get("use_embedded_only", False)
     lrc_text = None
     source = "online"
 
     # 1. First check if audio file already has embedded lyrics in metadata
     audio_path, _ = lm.get_streamable_audio_path(song_id)
-    if not query and audio_path and os.path.exists(audio_path):
+    if not query and not title and audio_path and os.path.exists(audio_path):
         embedded = lm.extract_embedded_lyrics(audio_path)
         if embedded and ("[" in embedded and "]" in embedded):
             lrc_text = embedded
             source = "metadata"
-            print(f"📄 Found embedded LRC lyrics in metadata for {song_id}")
 
-    # Also check source_path if available
-    if not lrc_text and not query and meta.get("source_path") and os.path.exists(meta["source_path"]):
+    if not lrc_text and not query and not title and meta.get("source_path") and os.path.exists(meta["source_path"]):
         embedded = lm.extract_embedded_lyrics(meta["source_path"])
         if embedded and ("[" in embedded and "]" in embedded):
             lrc_text = embedded
             source = "source_file_metadata"
-            print(f"📄 Found embedded LRC lyrics in original source file for {song_id}")
 
-    # 2. If no embedded lyrics (or custom query passed, or not use_embedded_only), fetch via syncedlyrics
+    # 2. Online search
     if not lrc_text and not use_embedded_only:
         if not query:
-            artist = meta.get("artist")
-            title = meta.get("title")
-            if artist and artist != "Unknown Artist" and title:
+            if title and artist:
                 query = f"{artist} - {title}"
             elif title:
                 query = title
+            elif meta.get("artist") and meta.get("title") and meta["artist"] != "Unknown Artist":
+                query = f"{meta['artist']} - {meta['title']}"
+            elif meta.get("title") and meta["title"] != "--":
+                query = meta["title"]
             else:
-                query = song_data.get("filename", "")
+                query = os.path.splitext(song_data.get("filename", ""))[0]
 
-        print(f"🌐 Fetching synced lyrics online for: '{query}'...")
+        print(f"🌐 Searching synced lyrics online for query: '{query}'...")
         try:
             lrc_text = syncedlyrics.search(query, synced_only=True)
             if not lrc_text:
-                # Fallback to unsynced if synced not found
                 lrc_text = syncedlyrics.search(query, synced_only=False)
             source = "syncedlyrics_api"
         except Exception as e:
-            print(f"Syncedlyrics search error: {e}")
+            print(f"Syncedlyrics search error for '{query}': {e}")
 
     if not lrc_text:
-        raise HTTPException(status_code=404, detail=f"No lyrics found for query '{query or song_data.get('filename')}'")
+        raise HTTPException(
+            status_code=404,
+            detail=f"No lyrics found for '{query}'. Try varying the title or artist spelling."
+        )
 
     # 3. Align LRC timestamps into musical bars
     bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(song_data["bars"], lrc_text)
@@ -185,7 +282,116 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
         "lyrics_aligned": True
     })
 
-    return JSONResponse(updated or song_data)
+    # Prepare preview snippet
+    preview_lines = [line.strip() for line in lrc_text.splitlines() if line.strip() and not line.startswith(('[ar:', '[ti:', '[al:', '[by:', '[length:'))]
+    sample_preview = "\n".join(preview_lines[:6])
+
+    return JSONResponse({
+        "song": updated or song_data,
+        "query": query,
+        "preview": sample_preview,
+        "total_lines": len(preview_lines),
+        "source": source
+    })
+
+@app.post("/api/import_youtube")
+async def import_youtube_endpoint(payload: dict = Body(...)):
+    """
+    Downloads audio directly from YouTube via yt-dlp, extracts clean metadata,
+    preserves native Opus stream without re-encoding, runs BTC chord analysis,
+    auto-syncs lyrics, and saves to the library.
+    """
+    url = payload.get("url", "").strip()
+    if not url:
+        raise HTTPException(status_code=400, detail="No YouTube URL provided")
+
+    import yt_dlp
+    import hashlib
+    import tempfile
+    import subprocess
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out_tmpl = os.path.join(tmpdir, "%(id)s.%(ext)s")
+        ydl_opts = {
+            "format": "bestaudio[ext=opus]/bestaudio/best",
+            "outtmpl": out_tmpl,
+            "quiet": True,
+            "noplaylist": True,
+            "js_runtimes": {"node": {}},
+        }
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                downloaded_file = ydl.prepare_filename(info)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"YouTube extraction failed: {str(e)}")
+
+        if not os.path.exists(downloaded_file):
+            raise HTTPException(status_code=500, detail="Downloaded YouTube audio file not found")
+
+        video_id = info.get("id") or hashlib.sha256(url.encode()).hexdigest()[:11]
+        song_id = hashlib.sha256(f"youtube_{video_id}".encode()).hexdigest()[:16]
+
+        # Check if already cached
+        cached = lm.get_cached_song(song_id)
+        if cached:
+            print(f"⚡ Returning cached YouTube song: {cached.get('filename')} (ID: {song_id})")
+            return JSONResponse(cached)
+
+        raw_title = info.get("title") or "YouTube Audio"
+        uploader = info.get("channel") or info.get("uploader") or ""
+        artist, clean_title = clean_youtube_title(raw_title, uploader)
+
+        target_opus = os.path.join(lm.AUDIO_DIR, f"{song_id}.opus")
+
+        # Check codec: if opus, stream copy (zero re-encoding!); otherwise transcode
+        try:
+            import av
+            is_opus = False
+            with av.open(downloaded_file) as c:
+                if c.streams.audio and c.streams.audio[0].codec_context.name.lower() == 'opus':
+                    is_opus = True
+
+            if is_opus:
+                cmd = ["ffmpeg", "-y", "-i", downloaded_file, "-c:a", "copy", "-v", "error", target_opus]
+                subprocess.run(cmd, check=True)
+            else:
+                lm.transcode_to_opus_96k(downloaded_file, target_opus)
+        except Exception as e:
+            print(f"Stream copy failed ({e}), transcoding to Opus 96k...")
+            lm.transcode_to_opus_96k(downloaded_file, target_opus)
+
+        # Run BTC chord analysis
+        print(f"🎵 Analyzing YouTube song: '{clean_title}' by '{artist}' (ID: {song_id})...")
+        result = analyzer.analyze(target_opus)
+        result["filename"] = f"{artist} - {clean_title}.opus"
+
+        metadata = {
+            "title": clean_title,
+            "artist": artist,
+            "album": info.get("album") or "YouTube",
+            "duration": round(float(info.get("duration") or result.get("duration", 0)), 2),
+            "format": "Opus (YouTube Audio)",
+            "youtube_url": url,
+            "youtube_id": video_id,
+            "thumbnail": info.get("thumbnail")
+        }
+        result["metadata"] = metadata
+
+        # Auto-fetch and sync lyrics online
+        lyrics_res = auto_sync_lyrics_for_song(result["bars"], metadata, result["filename"])
+        result.update(lyrics_res)
+
+        # Save to library
+        saved_data = lm.save_song(
+            song_id=song_id,
+            analysis_data=result,
+            audio_path=target_opus,
+            ext=".opus"
+        )
+        saved_data["is_cached"] = False
+        print(f"✅ Saved YouTube song to library: {clean_title} (ID: {song_id})")
+        return JSONResponse(saved_data)
 
 @app.post("/api/songs/{song_id}/neural_align")
 async def neural_align_endpoint(song_id: str, stream: bool = False):
@@ -397,16 +603,9 @@ async def analyze_file_endpoint(
         result["filename"] = orig_filename
         result["metadata"] = metadata
 
-        # Auto-align embedded lyrics if already present in metadata
-        if metadata.get("embedded_lyrics") and ("[" in metadata["embedded_lyrics"] and "]" in metadata["embedded_lyrics"]):
-            import lyrics_transcriber
-            print(f"⚡ Pre-filling song {song_id} with embedded metadata lyrics...")
-            bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(result["bars"], metadata["embedded_lyrics"])
-            result["bars"] = bars
-            result["lrc_lyrics"] = metadata["embedded_lyrics"]
-            result["full_transcript"] = full_transcript
-            result["lyrics_source"] = "metadata"
-            result["lyrics_aligned"] = True
+        # Auto-fetch and sync lyrics (embedded or online)
+        lyrics_res = auto_sync_lyrics_for_song(result["bars"], metadata, orig_filename)
+        result.update(lyrics_res)
 
         # 3. Save to persistent file storage
         saved_data = lm.save_song(
@@ -450,16 +649,9 @@ async def analyze_path_endpoint(payload: dict = Body(...)):
         result["filename"] = filename
         result["metadata"] = metadata
 
-        # Auto-align embedded lyrics if already present in metadata
-        if metadata.get("embedded_lyrics") and ("[" in metadata["embedded_lyrics"] and "]" in metadata["embedded_lyrics"]):
-            import lyrics_transcriber
-            print(f"⚡ Pre-filling song {song_id} with embedded metadata lyrics...")
-            bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(result["bars"], metadata["embedded_lyrics"])
-            result["bars"] = bars
-            result["lrc_lyrics"] = metadata["embedded_lyrics"]
-            result["full_transcript"] = full_transcript
-            result["lyrics_source"] = "metadata"
-            result["lyrics_aligned"] = True
+        # Auto-fetch and sync lyrics (embedded or online)
+        lyrics_res = auto_sync_lyrics_for_song(result["bars"], metadata, orig_filename)
+        result.update(lyrics_res)
 
         saved_data = lm.save_song(
             song_id=song_id,
