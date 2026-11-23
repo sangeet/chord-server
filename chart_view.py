@@ -753,48 +753,67 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       display: flex;
       flex-wrap: wrap;
       align-items: flex-end;
-      margin-bottom: 0.7rem;
-      row-gap: 0.5rem;
+      margin-bottom: 0.5rem;
+      row-gap: 0.55rem;
+      padding: 0.35rem 0.65rem;
+      border-radius: 4px;
+      border-left: 3px solid transparent;
+      transition: background 0.15s ease, border-left-color 0.15s ease;
+    }}
+
+    .phrase-line.playing {{
+      background: rgba(245, 158, 11, 0.05);
+      border-left-color: #f59e0b;
     }}
 
     .chord-word-pair {{
       display: inline-flex;
       flex-direction: column;
       vertical-align: bottom;
-      margin-right: 0.4rem;
+      margin-right: 0.45rem;
       cursor: pointer;
       border-radius: 4px;
       padding: 1px 3px;
-      transition: background 0.15s ease, box-shadow 0.15s ease;
+      transition: color 0.15s ease;
     }}
 
     .chord-word-pair:hover {{
-      background: rgba(255, 255, 255, 0.07);
+      background: rgba(255, 255, 255, 0.04);
+    }}
+    body.light-theme .chord-word-pair:hover {{
+      background: rgba(0, 0, 0, 0.04);
     }}
 
+    /* Active Playing Highlight - NO border, NO outline, NO box shadow, NO text shadow, NO boldening (zero text shift) */
     .chord-word-pair.active-playing {{
-      background: rgba(245, 158, 11, 0.16) !important;
-      outline: 1.5px solid rgba(245, 158, 11, 0.65) !important;
-      box-shadow: 0 0 14px rgba(245, 158, 11, 0.3);
-      border-radius: 4px;
+      background: transparent !important;
+      outline: none !important;
+      border: none !important;
+      box-shadow: none !important;
     }}
 
     .chord-word-pair.active-playing .chord-slot {{
       color: #fbbf24 !important;
-      text-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+      text-shadow: none !important;
     }}
 
     .chord-word-pair.active-playing .lyric-slot {{
       color: #fef3c7 !important;
-      font-weight: 600;
+      font-weight: 400 !important;
+      text-shadow: none !important;
     }}
 
     /* Day / Light Theme Fix for Active Playing */
     body.light-theme .chord-word-pair.active-playing {{
-      background: rgba(217, 119, 6, 0.15) !important;
-      outline: 1.5px solid #d97706 !important;
-      box-shadow: 0 0 10px rgba(217, 119, 6, 0.25) !important;
-      border-radius: 4px;
+      background: transparent !important;
+      outline: none !important;
+      border: none !important;
+      box-shadow: none !important;
+    }}
+
+    body.light-theme .phrase-line.playing {{
+      background: rgba(217, 119, 6, 0.06);
+      border-left-color: #d97706;
     }}
 
     body.light-theme .chord-word-pair.active-playing .chord-slot {{
@@ -803,8 +822,9 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     }}
 
     body.light-theme .chord-word-pair.active-playing .lyric-slot {{
-      color: #0f172a !important;
-      font-weight: 700 !important;
+      color: #b45309 !important;
+      font-weight: 400 !important;
+      text-shadow: none !important;
     }}
 
     /* Sheet Chord Pill: space-efficient canvas-like chord pill */
@@ -835,17 +855,16 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     .sheet-chord-pill:hover {{
       background: rgba(245, 158, 11, 0.22);
       border-color: #f59e0b;
-      transform: translateY(-1px);
     }}
 
-    /* Live Active Chord Pill in Sheet mode - exact canvas glow & transition */
+    /* Live Active Chord Pill in Sheet mode - exact canvas glow with 8px box-shadow and no text shifts */
     .sheet-chord-pill.active-chord {{
       background: #f59e0b !important;
       color: #0f1115 !important;
-      font-weight: 850 !important;
+      font-weight: 700 !important;
       border-color: #fbbf24 !important;
-      box-shadow: 0 0 12px rgba(245, 158, 11, 0.85) !important;
-      transform: scale(1.08);
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.7) !important;
+      transform: none !important;
     }}
 
     body.light-theme .sheet-chord-pill {{
@@ -862,10 +881,10 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     body.light-theme .sheet-chord-pill.active-chord {{
       background: #d97706 !important;
       color: #ffffff !important;
-      font-weight: 850 !important;
+      font-weight: 700 !important;
       border-color: #b45309 !important;
-      box-shadow: 0 0 10px rgba(217, 119, 6, 0.5) !important;
-      transform: scale(1.08);
+      box-shadow: 0 0 8px rgba(217, 119, 6, 0.5) !important;
+      transform: none !important;
     }}
 
     .sidebar-sub-chips {{
@@ -912,13 +931,18 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       font-size: 0.95rem;
       line-height: 1.2;
       white-space: nowrap;
+      text-shadow: none !important;
     }}
 
     .lyric-slot {{
+      font-family: var(--font-mono);
       font-size: 1.05rem;
       line-height: 1.3;
       color: var(--text);
       white-space: pre-wrap;
+      font-weight: 400;
+      text-shadow: none !important;
+      transition: color 0.15s ease;
     }}
 
     .chord-tag {{
@@ -1508,13 +1532,21 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       audioTimeDisp.textContent = `${{fmtTime(cur)}} / ${{fmtTime(dur)}}`;
       audioSeekSlider.value = (cur / dur) * 100;
 
-      // 1. Highlight active chord/word pair in Formatted Sheet mode
+      // 1. Highlight active chord/word pair in Formatted Sheet mode and line
+      let activeSheetLine = null;
       document.querySelectorAll('.chord-word-pair').forEach(pair => {{
         const st = parseFloat(pair.dataset.start);
         const en = parseFloat(pair.dataset.end);
-        if (!isNaN(st) && !isNaN(en) && en > st) {{
-          pair.classList.toggle('active-playing', cur >= st && cur < en);
+        const isActive = !isNaN(st) && !isNaN(en) && en > st && cur >= st && cur < en;
+        pair.classList.toggle('active-playing', isActive);
+        if (isActive) {{
+          const lineEl = pair.closest('.phrase-line');
+          if (lineEl) activeSheetLine = lineEl;
         }}
+      }});
+
+      document.querySelectorAll('.phrase-line').forEach(line => {{
+        line.classList.toggle('playing', line === activeSheetLine);
       }});
 
       // 2. Highlight active chord pill with exact acoustic millisecond timing (Sheet & Canvas)
@@ -1532,6 +1564,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       document.querySelectorAll('.chord-word-pair, .chord-tag, .canvas-chord-pill, .sheet-chord-pill').forEach(el => {{
         el.classList.remove('active-playing', 'active-chord');
       }});
+      document.querySelectorAll('.phrase-line.playing').forEach(el => el.classList.remove('playing'));
     }});
 
     audioSeekSlider.addEventListener('input', (e) => {{
