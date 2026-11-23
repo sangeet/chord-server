@@ -998,16 +998,13 @@
                 <span id="header-fav-icon">☆</span> <span id="header-fav-text">Favorite</span>
               </button>
               <button class="btn btn-secondary" id="btn-fetch-syncedlyrics" title="Fetch synced lyrics online or load from audio file metadata" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(59, 130, 246, 0.4); background: rgba(59, 130, 246, 0.15); color: #93c5fd;">
-                <span id="syncedlyrics-icon">🎵</span> <span id="syncedlyrics-btn-text">Sync Lyrics</span>
+                <span id="syncedlyrics-icon">🎵</span> <span id="syncedlyrics-btn-text">Fetch Lyrics</span>
               </button>
-              <button class="btn btn-secondary" id="btn-reflow-lyrics" title="Intelligently distribute lyrics across musical bars and chord changes" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(168, 85, 247, 0.4); background: rgba(168, 85, 247, 0.15); color: #d8b4fe;">
-                <span id="reflow-icon">🪄</span> <span id="reflow-btn-text">Auto-Reflow Lyrics</span>
+              <button class="btn btn-secondary" id="btn-neural-align" title="Acoustic forced alignment using local MMS neural net to align words to chord bars" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(168, 85, 247, 0.4); background: rgba(168, 85, 247, 0.15); color: #d8b4fe;">
+                <span id="neural-align-icon">🧠</span> <span id="neural-align-btn-text">Neural Align</span>
               </button>
-              <button class="btn btn-secondary" id="btn-open-align-modal" title="Paste official lyrics and auto-align timestamps to chords" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.12); color: #6ee7b7;">
-                <span>📝</span> <span>Paste Official Lyrics & Align</span>
-              </button>
-              <button class="btn btn-secondary" id="btn-transcribe-lyrics" title="Transcribe and align lyrics offline using Whisper" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(139, 92, 246, 0.4); background: rgba(139, 92, 246, 0.1); color: #c4b5fd;">
-                <span id="transcribe-icon">✨</span> <span id="transcribe-btn-text">Auto-Transcribe</span>
+              <button class="btn btn-secondary" id="btn-open-align-modal" title="Paste lyrics and auto-align timestamps to chords" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.12); color: #6ee7b7;">
+                <span>📝</span> <span>Paste & Align</span>
               </button>
             </div>
           </div>
@@ -1177,12 +1174,9 @@ const saveStatus = document.getElementById('save-status');
 const btnFetchSyncedlyrics = document.getElementById('btn-fetch-syncedlyrics');
 const syncedlyricsIcon = document.getElementById('syncedlyrics-icon');
 const syncedlyricsBtnText = document.getElementById('syncedlyrics-btn-text');
-const btnReflowLyrics = document.getElementById('btn-reflow-lyrics');
-const reflowIcon = document.getElementById('reflow-icon');
-const reflowBtnText = document.getElementById('reflow-btn-text');
-const btnTranscribeLyrics = document.getElementById('btn-transcribe-lyrics');
-const transcribeIcon = document.getElementById('transcribe-icon');
-const transcribeBtnText = document.getElementById('transcribe-btn-text');
+const btnNeuralAlign = document.getElementById('btn-neural-align');
+const neuralAlignIcon = document.getElementById('neural-align-icon');
+const neuralAlignBtnText = document.getElementById('neural-align-btn-text');
 
 // Modal Elements
 const lyricsAlignModal = document.getElementById('lyrics-align-modal');
@@ -2128,100 +2122,61 @@ btnFetchSyncedlyrics.addEventListener('click', async () => {
   }
 });
 
-// Auto-Reflow Lyrics Across Chords
-btnReflowLyrics?.addEventListener('click', async () => {
+// Neural Acoustic Alignment with MMS_FA
+btnNeuralAlign?.addEventListener('click', async () => {
   if (!currentSong || !currentSong.song_id) return;
 
-  const originalIcon = reflowIcon.textContent;
-  const originalText = reflowBtnText.textContent;
-  btnReflowLyrics.disabled = true;
-  reflowIcon.textContent = '⏳';
-  reflowBtnText.textContent = 'Reflowing...';
+  const originalIcon = neuralAlignIcon.textContent;
+  const originalText = neuralAlignBtnText.textContent;
+  btnNeuralAlign.disabled = true;
+  neuralAlignIcon.textContent = '⏳';
+  neuralAlignBtnText.textContent = 'Neural Aligning...';
+
+  const saveInd = document.getElementById('save-indicator');
+  if (saveInd) {
+    saveInd.textContent = "⏳ Neural aligner running...";
+    saveInd.className = "save-indicator saving";
+  }
 
   try {
-    const res = await fetch(`/api/songs/${currentSong.song_id}/reflow_lyrics`, {
+    const res = await fetch(`/api/songs/${currentSong.song_id}/neural_align`, {
       method: 'POST'
     });
     if (!res.ok) {
       const err = await res.json();
-      throw new Error(err.detail || err.error || 'Failed to reflow lyrics');
+      throw new Error(err.detail || err.error || 'Failed to neurally align lyrics');
     }
     const updated = await res.json();
     currentSong = updated;
     renderInteractiveChart();
     updateTextOutputs();
 
-    reflowIcon.textContent = '✅';
-    reflowBtnText.textContent = 'Reflowed!';
-    setTimeout(() => {
-      reflowIcon.textContent = originalIcon;
-      reflowBtnText.textContent = originalText;
-      btnReflowLyrics.disabled = false;
-    }, 1800);
-  } catch (err) {
-    alert('Reflow error: ' + err.message);
-    reflowIcon.textContent = originalIcon;
-    reflowBtnText.textContent = originalText;
-    btnReflowLyrics.disabled = false;
-  }
-});
-
-// Auto-Transcribe Lyrics with Whisper
-btnTranscribeLyrics.addEventListener('click', async () => {
-  if (!currentSong || !currentSong.song_id) return;
-
-  const originalIcon = transcribeIcon.textContent;
-  const originalText = transcribeBtnText.textContent;
-  btnTranscribeLyrics.disabled = true;
-  transcribeIcon.textContent = '⏳';
-  transcribeBtnText.textContent = 'Transcribing with Whisper...';
-
-  const saveInd = document.getElementById('save-indicator');
-  if (saveInd) {
-    saveInd.textContent = "⏳ Whisper running...";
-    saveInd.className = "save-indicator saving";
-  }
-
-  try {
-    const res = await fetch(`/api/songs/${currentSong.song_id}/transcribe_lyrics`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model_size: 'base' })
-    });
-
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || err.error || 'Failed to transcribe lyrics');
-    }
-
-    const updatedSong = await res.json();
-    currentSong.bars = updatedSong.bars;
-    currentSong.full_transcript = updatedSong.full_transcript;
-    currentSong.lyrics_language = updatedSong.lyrics_language;
-
-    // Refresh display
-    renderInteractiveChart();
-    updateTextOutputs();
-
     if (saveInd) {
-      saveInd.textContent = "✓ Lyrics aligned & saved";
+      saveInd.textContent = "✓ Neural alignment saved";
       saveInd.className = "save-indicator saved";
     }
     const saveStat = document.getElementById('save-status');
     if (saveStat) {
-      saveStat.textContent = `✓ Lyrics auto-transcribed (${updatedSong.lyrics_language ? updatedSong.lyrics_language.toUpperCase() : 'OK'})`;
+      saveStat.textContent = "✓ Acoustic forced alignment complete (MMS AI)";
     }
+
+    neuralAlignIcon.textContent = '✅';
+    neuralAlignBtnText.textContent = 'Aligned!';
+    setTimeout(() => {
+      neuralAlignIcon.textContent = originalIcon;
+      neuralAlignBtnText.textContent = originalText;
+      btnNeuralAlign.disabled = false;
+    }, 2000);
   } catch (err) {
-    console.error('Whisper transcription failed:', err);
-    alert('Whisper transcription error: ' + err.message);
+    console.error('Neural alignment error:', err);
+    alert('Neural alignment error: ' + err.message);
     if (saveInd) {
-      saveInd.textContent = "⚠ Transcription failed";
+      saveInd.textContent = "⚠ Alignment failed";
       saveInd.className = "save-indicator saving";
     }
-  } finally {
-    btnTranscribeLyrics.disabled = false;
-    transcribeIcon.textContent = originalIcon;
-    transcribeBtnText.textContent = originalText;
+    neuralAlignIcon.textContent = originalIcon;
+    neuralAlignBtnText.textContent = originalText;
+    btnNeuralAlign.disabled = false;
   }
 });
 

@@ -1,30 +1,36 @@
 """
-Lyrics Transcriber & Timestamp Aligner using faster-whisper.
-Runs 100% offline on CPU using INT8 quantization.
-Extracts word-level timestamps and slots lyrics into musical bars.
+Neural Lyrics Forced Aligner using Meta MMS_FA (torchaudio.pipelines.MMS_FA).
+Runs 100% offline on CPU.
+Performs acoustic forced alignment to extract word-level timestamps,
+and intelligently slots words into musical bars with pickup-snapping (anacrusis)
+and rest-bar protection.
 """
 
 import os
 import re
 import numpy as np
 import av
+import torch
 
-_whisper_model = None
-_current_model_size = None
+_mms_model = None
+_mms_tokenizer = None
+_mms_aligner = None
 
-def get_whisper_model(model_size="base"):
-    """Lazy load Whisper model in INT8 mode for fast CPU inference."""
-    global _whisper_model, _current_model_size
-    if _whisper_model is None or _current_model_size != model_size:
-        from faster_whisper import WhisperModel
-        print(f"Loading faster-whisper '{model_size}' model on CPU (int8)...")
-        _whisper_model = WhisperModel(model_size, device="cpu", compute_type="int8")
-        _current_model_size = model_size
-        print(f"Whisper '{model_size}' model loaded successfully.")
-    return _whisper_model
+def get_mms_bundle():
+    """Lazy load MMS_FA model, tokenizer, and CTC aligner on CPU."""
+    global _mms_model, _mms_tokenizer, _mms_aligner
+    if _mms_model is None:
+        import torchaudio
+        print("🧠 Loading Meta MMS_FA forced alignment model on CPU...")
+        bundle = torchaudio.pipelines.MMS_FA
+        _mms_model = bundle.get_model().eval()
+        _mms_tokenizer = bundle.get_tokenizer()
+        _mms_aligner = bundle.get_aligner()
+        print("✅ MMS_FA model ready for acoustic alignment.")
+    return _mms_model, _mms_tokenizer, _mms_aligner
 
 def load_audio_mono_16k(path):
-    """Decode any audio format directly to 16kHz mono float32 numpy array."""
+    """Decode any audio format directly to 16kHz mono float32 numpy array using PyAV."""
     container = av.open(path)
     resampler = av.AudioResampler(format='fltp', layout='mono', rate=16000)
     frames = []
@@ -41,7 +47,7 @@ def load_audio_mono_16k(path):
 def parse_lrc_lines(lrc_text):
     """
     Parses LRC timestamped lyrics into a list of {'time': seconds, 'text': line}.
-    Supports formats like [mm:ss.xx] or [mm:ss.xxx] or [mm:ss].
+    Supports formats like [mm:ss.xx], [mm:ss.xxx], or [mm:ss].
     """
     if not lrc_text:
         return []
@@ -56,34 +62,49 @@ def parse_lrc_lines(lrc_text):
             timestamp = mins * 60.0 + secs
             text = m.group(3).strip()
             # Ignore filler markers like '...' or metadata headers
-            if text and text != '...' and not text.startswith('id:') and not text.startswith('ar:') and not text.startswith('ti:'):
+            if text and text != '...' and not text.startswith(('id:', 'ar:', 'ti:', 'al:', 'by:', 'length:')):
                 entries.append({'time': timestamp, 'text': text})
     return sorted(entries, key=lambda x: x['time'])
+
+def sanitize_lyrics_text(text):
+    """
+    Strips structural non-lyric markers like 'Verse 1', '[Chorus]', '(Bridge)',
+    'Outro:', 'Hook', etc., which confuse speech forced alignment.
+    """
+    if not text:
+        return ""
+    pattern = re.compile(
+        r'^\s*(?:\[|\()?\s*(?:verse|chorus|bridge|intro|outro|hook|pre-chorus|post-chorus|interlude|instrumental|solo)\b[^\]\)\n]*(?:\]|\))?\s*:?\s*$',
+        re.IGNORECASE | re.MULTILINE
+    )
+    cleaned = pattern.sub('', text)
+    cleaned = re.sub(r'^\s*[\[\(][\s\w\d_-]*[\]\)]\s*$', '', cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r'\n{3,}', '\n\n', cleaned).strip()
+    return cleaned
+
+def clean_word_for_tokenizer(w):
+    """Removes punctuation for character-level CTC tokenization."""
+    return re.sub(r"[^a-zA-Z']", "", w).lower()
 
 def count_syllables(word):
     """Estimate syllable count of an English or romanized word."""
     w = re.sub(r'[^a-zA-Z]', '', word).lower()
     if not w:
         return 1
-    # Count vowel groups
     count = len(re.findall(r'[aeiouy]+', w))
-    # Adjust for silent 'e' at word ends (e.g. 'clouds', 'wrapped', 'like')
     if w.endswith('e') and len(w) > 2 and not w.endswith('le'):
         count = max(1, count - 1)
     return max(1, count)
 
 def align_lrc_to_bars(bars, lrc_text):
     """
-    Intelligently aligns LRC timestamped lyrics into musical bars.
-    When a lyric phrase spans across multiple bars / chord transitions, words are
-    distributed proportionally according to measure duration, beat fractions,
-    and syllable weights, preventing the 'dump all words in one bar' problem.
+    Fast mathematical heuristic alignment of LRC into musical bars.
+    Used for instant metadata prefilling without neural inference overhead.
     """
     entries = parse_lrc_lines(lrc_text)
     if not entries or not bars:
         return bars, ""
 
-    # Clear existing lyrics
     for b in bars:
         b['lyrics'] = ''
 
@@ -96,21 +117,15 @@ def align_lrc_to_bars(bars, lrc_text):
         if not words:
             continue
 
-        # 1. Determine singing phrase end time
         if i + 1 < len(entries):
             gap = entries[i + 1]['time'] - t_start
-            # Normal singing line cadence (gap <= 7.5s)
             if gap <= 7.5:
                 t_end = entries[i + 1]['time']
             else:
-                # Long gap (instrumental solo or interlude): estimate singing duration from word count
                 t_end = t_start + min(gap, max(2.5, len(words) * 0.45))
         else:
             t_end = t_start + max(2.5, len(words) * 0.45)
 
-        # 2. Find overlapping bars
-        # Handle vocal lead-in / pickup note (anacrusis): if phrase starts within 0.45s before a bar,
-        # snap effective start to that bar's downbeat so words aren't pushed into preceding intro bar.
         cand_bars = []
         for b in bars:
             b_s = b['start']
@@ -120,16 +135,13 @@ def align_lrc_to_bars(bars, lrc_text):
             eff_start = b_s if (0 <= b_s - t_start <= 0.45) else t_start
             overlap = min(b_e, t_end) - max(b_s, eff_start)
 
-            # Significant overlap threshold (at least 30% of the bar or > 0.4s)
             if overlap >= 0.30 * b_dur or overlap >= 0.4:
                 cand_bars.append((b, overlap))
 
-        # Fallback to closest single bar if no significant overlap
         if not cand_bars:
             closest_bar = min(bars, key=lambda b: abs((b['start'] + b['end']) / 2.0 - t_start))
             cand_bars = [(closest_bar, 1.0)]
 
-        # 3. Distribute words across overlapping bars
         if len(cand_bars) == 1:
             b = cand_bars[0][0]
             if b.get('lyrics'):
@@ -153,7 +165,6 @@ def align_lrc_to_bars(bars, lrc_text):
                         accum += syllables[split_at]
                         split_at += 1
 
-                    # Ensure at least 1 word if remaining bars allow
                     if split_at == w_idx and w_idx < len(words) - (len(cand_bars) - 1 - b_idx):
                         split_at = w_idx + 1
 
@@ -167,7 +178,6 @@ def align_lrc_to_bars(bars, lrc_text):
                     else:
                         b['lyrics'] = chunk
 
-    # Clean up whitespace
     for b in bars:
         if b.get('lyrics'):
             b['lyrics'] = b['lyrics'].strip()
@@ -175,173 +185,223 @@ def align_lrc_to_bars(bars, lrc_text):
     full_transcript = "\n".join(plain_lines)
     return bars, full_transcript
 
-def clean_word(word_str):
-    """Clean whisper word artifacts."""
-    return word_str.strip()
-
-def transcribe_and_align_lyrics(audio_path, bars, model_size="base", language=None, vad_filter=False):
+def slot_words_into_bars(aligned_words, bars, default_snap_window=0.35):
     """
-    Transcribes audio with word-level timestamps and maps words to musical bars.
-    Returns:
-        updated_bars: list of bars with lyrics populated
-        full_transcript: str
-        detected_language: str
+    Slots acoustic-aligned words into musical bars with:
+    1. Anacrusis / Pickup Snapping:
+       If a word starts up to 0.35s before a bar that introduces chords,
+       and the previous bar is an unchorded rest or the chord change occurs at the bar line,
+       snap the word into the upcoming chord bar.
+    2. Rest Bar Protection:
+       If a word is the trailing end of a lyric line and extends slightly into
+       an unchorded turnaround/rest bar, hold it in the preceding chord bar.
     """
-    model = get_whisper_model(model_size)
+    if not bars or not aligned_words:
+        return bars
 
-    # 1. Decode to 16kHz float32 array
-    audio_arr = load_audio_mono_16k(audio_path)
-
-    # 2. Transcribe with word timestamps enabled
-    # For music vocals, vad_filter=False avoids clipping sung vowel extensions
-    segments, info = model.transcribe(
-        audio_arr,
-        word_timestamps=True,
-        vad_filter=vad_filter,
-        language=language
-    )
-
-    words = []
-    full_text_parts = []
-
-    for segment in segments:
-        text = segment.text.strip()
-        if text:
-            full_text_parts.append(text)
-        if segment.words:
-            for w in segment.words:
-                w_text = clean_word(w.word)
-                if w_text:
-                    words.append({
-                        "word": w_text,
-                        "start": w.start,
-                        "end": w.end
-                    })
-
-    full_transcript = " ".join(full_text_parts)
-    print(f"🎤 Transcribed {len(words)} words (Language: {info.language}, prob: {info.language_probability:.2f})")
-
-    # 3. Map words to musical bars
     bar_words = {b['index']: [] for b in bars}
 
-    for w in words:
-        w_mid = (w['start'] + w['end']) / 2.0
-        matched = False
-        for b in bars:
+    for w in aligned_words:
+        ws = w['start']
+        we = w['end']
+        w_mid = (ws + we) / 2.0
+
+        assigned_bar = None
+        for i, b in enumerate(bars):
+            # Lookahead for pickup: if w is near end of b, but within snap window before b[i+1] which has chords
+            if i + 1 < len(bars):
+                next_b = bars[i + 1]
+                if 0 < (next_b['start'] - ws) <= default_snap_window and len(next_b.get('chords', [])) > 0:
+                    if not b.get('chords') or (next_b['start'] - w_mid) < (w_mid - b['start']):
+                        assigned_bar = next_b
+                        break
+
+            # Normal containment in b
             if b['start'] <= w_mid < b['end']:
-                bar_words[b['index']].append(w['word'])
-                matched = True
+                # Rest bar protection: if current bar is empty (no chords) and preceded by a chorded bar
+                if not b.get('chords') and i > 0 and len(bars[i - 1].get('chords', [])) > 0:
+                    if ws < b['start'] + 0.30:
+                        assigned_bar = bars[i - 1]
+                        break
+                assigned_bar = b
                 break
 
-        # If slightly outside boundary, match to closest bar
-        if not matched and bars:
-            closest_bar = min(bars, key=lambda b: min(abs(b['start'] - w_mid), abs(b['end'] - w_mid)))
-            bar_words[closest_bar['index']].append(w['word'])
+        if not assigned_bar:
+            assigned_bar = min(bars, key=lambda b: abs((b['start'] + b['end']) / 2.0 - w_mid))
 
-    # 4. Update bars with transcribed lyrics
+        bar_words[assigned_bar['index']].append(w['word'])
+
     for b in bars:
-        joined_lyrics = " ".join(bar_words.get(b['index'], []))
-        if joined_lyrics:
-            b['lyrics'] = joined_lyrics
+        words = bar_words.get(b['index'], [])
+        b['lyrics'] = " ".join(words).strip()
 
-    return {
-        "bars": bars,
-        "full_transcript": full_transcript,
-        "detected_language": info.language,
-        "language_prob": round(info.language_probability, 2),
-        "words_count": len(words)
-    }
+    return bars
 
-_stable_whisper_model = None
-
-def get_stable_whisper_model(model_size="base"):
-    """Lazy-load PyTorch Whisper model for forced alignment."""
-    global _stable_whisper_model
-    if _stable_whisper_model is None:
-        import stable_whisper
-        print(f"Loading stable-whisper '{model_size}' model for forced alignment on CPU...")
-        _stable_whisper_model = stable_whisper.load_model(model_size, device="cpu")
-        print("stable-whisper model ready.")
-    return _stable_whisper_model
-
-def sanitize_lyrics_text(text):
+def neural_align_lyrics_to_bars(audio_path, bars, lyrics_text):
     """
-    Strips structural non-lyric markers like 'Verse 1', '[Chorus]', '(Bridge)',
-    'Outro:', 'Hook', etc., which otherwise confuse speech forced alignment.
+    High-precision acoustic forced alignment using local Meta MMS_FA.
+    Works on both timestamped LRC lines and plain text lyrics.
+    Returns:
+        bars: updated bars with lyrics accurately placed
+        full_transcript: str
+        words_count: int
+        aligned_words: list of {'word': str, 'start': float, 'end': float}
     """
-    if not text:
-        return ""
-    # Matches lines like: Verse, [Verse 1], (Chorus), Chorus:, [Bridge], Intro:, Outro, Pre-Chorus
-    pattern = re.compile(
-        r'^\s*(?:\[|\()?\s*(?:verse|chorus|bridge|intro|outro|hook|pre-chorus|post-chorus|interlude|instrumental|solo)\b[^\]\)\n]*(?:\]|\))?\s*:?\s*$',
-        re.IGNORECASE | re.MULTILINE
-    )
-    cleaned = pattern.sub('', text)
-    # Remove lines that are just brackets or symbols like [] or ()
-    cleaned = re.sub(r'^\s*[\[\(][\s\w\d_-]*[\]\)]\s*$', '', cleaned, flags=re.MULTILINE)
-    # Collapse multiple consecutive blank lines
-    cleaned = re.sub(r'\n{3,}', '\n\n', cleaned).strip()
-    return cleaned
+    if not lyrics_text or not lyrics_text.strip():
+        raise ValueError("Lyrics text is empty.")
 
-def force_align_official_lyrics(audio_path, bars, official_lyrics_text, language=None, model_size="base"):
-    """
-    Takes official user lyrics, runs acoustic forced alignment against audio,
-    and slots each official word into the exact musical bar.
-    """
-    if not official_lyrics_text or not official_lyrics_text.strip():
-        raise ValueError("Official lyrics text is empty.")
+    model, tokenizer, aligner = get_mms_bundle()
 
-    # 1. Clean out structural tags (Verse, Chorus, etc.)
-    cleaned_text = sanitize_lyrics_text(official_lyrics_text)
-    if not cleaned_text:
-        cleaned_text = official_lyrics_text.strip()
+    # 1. Decode audio to 16kHz mono PyTorch tensor
+    audio_np = load_audio_mono_16k(audio_path)
+    audio_tensor = torch.from_numpy(audio_np).unsqueeze(0)
+    total_dur = audio_tensor.size(1) / 16000.0
 
-    model = get_stable_whisper_model(model_size)
-
-    # 2. Decode audio to 16kHz float32 NumPy array (bypassing ffmpeg binary)
-    audio_arr = load_audio_mono_16k(audio_path)
-
-    print(f"🎯 Running forced alignment on {len(cleaned_text.split())} official words...")
-    res = model.align(audio_arr, cleaned_text, language=language)
+    # 2. Check if lyrics have LRC timestamps
+    lrc_entries = parse_lrc_lines(lyrics_text)
 
     aligned_words = []
-    for segment in res.segments:
-        if segment.words:
-            for w in segment.words:
-                w_text = clean_word(w.word)
-                if w_text:
+    plain_lines = []
+
+    if lrc_entries:
+        print(f"🎯 Running line-anchored MMS_FA alignment across {len(lrc_entries)} LRC lines...")
+        for i, entry in enumerate(lrc_entries):
+            l_start = entry['time']
+            raw_text = entry['text']
+            plain_lines.append(raw_text)
+
+            words = raw_text.split()
+            word_clean_pairs = []
+            for w in words:
+                c = clean_word_for_tokenizer(w)
+                if c:
+                    word_clean_pairs.append((w, c))
+
+            if not word_clean_pairs:
+                continue
+
+            # Determine line window bounds
+            if i + 1 < len(lrc_entries):
+                next_t = lrc_entries[i + 1]['time']
+                l_end = min(next_t, l_start + max(2.5, len(words) * 0.55 + 1.0))
+            else:
+                l_end = l_start + max(2.5, len(words) * 0.55 + 1.0)
+
+            win_start = max(0.0, l_start - 0.40)
+            win_end = min(total_dur, l_end + 0.30)
+            win_dur = win_end - win_start
+
+            sf = int(win_start * 16000)
+            ef = int(win_end * 16000)
+            clip = audio_tensor[:, sf:ef]
+            if clip.size(1) < 1600:
+                continue
+
+            try:
+                tokens = tokenizer([c for _, c in word_clean_pairs])
+                with torch.inference_mode():
+                    emission, _ = model(clip)
+                spans = aligner(emission[0], tokens)
+                num_f = emission.size(1)
+
+                for p_idx, span in enumerate(spans):
+                    if span:
+                        sf_idx = span[0].start
+                        ef_idx = span[-1].end
+                        ws = win_start + (sf_idx / num_f) * win_dur
+                        we = win_start + (ef_idx / num_f) * win_dur
+                        orig_word = word_clean_pairs[p_idx][0]
+                        aligned_words.append({
+                            'word': orig_word,
+                            'start': round(ws, 2),
+                            'end': round(we, 2)
+                        })
+            except Exception as e:
+                # If alignment encounters an anomaly on this line, linearly distribute
+                w_dur = win_dur / max(1, len(word_clean_pairs))
+                for w_i, (orig_w, _) in enumerate(word_clean_pairs):
                     aligned_words.append({
-                        "word": w_text,
-                        "start": w.start,
-                        "end": w.end
+                        'word': orig_w,
+                        'start': round(win_start + w_i * w_dur, 2),
+                        'end': round(win_start + (w_i + 1) * w_dur, 2)
                     })
 
-    print(f"✅ Successfully aligned {len(aligned_words)} words to audio timeline.")
+    else:
+        # Plain text without timestamps (e.g. user pasted raw song lyrics)
+        print("📝 Aligning plain-text lyrics using acoustic phrase distribution...")
+        cleaned_text = sanitize_lyrics_text(lyrics_text)
+        lines = [line.strip() for line in cleaned_text.splitlines() if line.strip()]
+        plain_lines = lines
 
-    # 2. Map aligned words to bars
-    bar_words = {b['index']: [] for b in bars}
-    for w in aligned_words:
-        w_mid = (w['start'] + w['end']) / 2.0
-        matched = False
-        for b in bars:
-            if b['start'] <= w_mid < b['end']:
-                bar_words[b['index']].append(w['word'])
-                matched = True
-                break
+        # Find musical singing region from bars that have chords
+        chord_bars = [b for b in bars if b.get('chords')]
+        if chord_bars:
+            singing_start = max(0.0, chord_bars[0]['start'])
+            singing_end = min(total_dur, chord_bars[-1]['end'])
+        else:
+            singing_start = 0.0
+            singing_end = total_dur
 
-        if not matched and bars:
-            closest_bar = min(bars, key=lambda b: min(abs(b['start'] - w_mid), abs(b['end'] - w_mid)))
-            bar_words[closest_bar['index']].append(w['word'])
+        total_singing_time = max(5.0, singing_end - singing_start)
+        all_words_clean = []
+        for line in lines:
+            for w in line.split():
+                c = clean_word_for_tokenizer(w)
+                if c:
+                    all_words_clean.append((w, c))
 
-    for b in bars:
-        joined = " ".join(bar_words.get(b['index'], []))
-        if joined:
-            b['lyrics'] = joined
+        # Distribute across lines in windows
+        line_dur = total_singing_time / max(1, len(lines))
+        for l_idx, line in enumerate(lines):
+            line_w_start = singing_start + l_idx * line_dur
+            line_w_end = min(total_dur, line_w_start + line_dur)
+            win_dur = line_w_end - line_w_start
 
+            words = line.split()
+            word_clean_pairs = [(w, clean_word_for_tokenizer(w)) for w in words if clean_word_for_tokenizer(w)]
+            if not word_clean_pairs:
+                continue
+
+            sf = int(line_w_start * 16000)
+            ef = int(line_w_end * 16000)
+            clip = audio_tensor[:, sf:ef]
+
+            try:
+                tokens = tokenizer([c for _, c in word_clean_pairs])
+                with torch.inference_mode():
+                    emission, _ = model(clip)
+                spans = aligner(emission[0], tokens)
+                num_f = emission.size(1)
+
+                for p_idx, span in enumerate(spans):
+                    if span:
+                        sf_idx = span[0].start
+                        ef_idx = span[-1].end
+                        ws = line_w_start + (sf_idx / num_f) * win_dur
+                        we = line_w_start + (ef_idx / num_f) * win_dur
+                        orig_word = word_clean_pairs[p_idx][0]
+                        aligned_words.append({
+                            'word': orig_word,
+                            'start': round(ws, 2),
+                            'end': round(we, 2)
+                        })
+            except Exception:
+                w_dur = win_dur / max(1, len(word_clean_pairs))
+                for w_i, (orig_w, _) in enumerate(word_clean_pairs):
+                    aligned_words.append({
+                        'word': orig_w,
+                        'start': round(line_w_start + w_i * w_dur, 2),
+                        'end': round(line_w_start + (w_i + 1) * w_dur, 2)
+                    })
+
+    # 3. Slot into musical bars with pickup snapping and rest-bar protection
+    updated_bars = slot_words_into_bars(aligned_words, bars)
+    full_transcript = "\n".join(plain_lines)
+
+    print(f"✅ Successfully aligned {len(aligned_words)} words to musical bars.")
     return {
-        "bars": bars,
-        "full_transcript": cleaned_text,
+        "bars": updated_bars,
+        "full_transcript": full_transcript,
         "words_count": len(aligned_words),
         "aligned_words": aligned_words
     }
-

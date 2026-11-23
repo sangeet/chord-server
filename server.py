@@ -184,40 +184,12 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
 
     return JSONResponse(updated or song_data)
 
-@app.post("/api/songs/{song_id}/reflow_lyrics")
-async def reflow_lyrics_endpoint(song_id: str):
+@app.post("/api/songs/{song_id}/neural_align")
+async def neural_align_endpoint(song_id: str):
     """
-    Intelligently re-align and distribute timestamped lyrics across musical bars,
-    preventing overcrowding and ensuring words flow smoothly with chord changes.
+    Runs acoustic forced alignment with Meta MMS_FA on the song's audio and lyrics,
+    accurately slotting words into musical bars with pickup snapping and rest-bar protection.
     """
-    song_data = lm.get_cached_song(song_id)
-    if not song_data:
-        raise HTTPException(status_code=404, detail="Song not found")
-
-    import lyrics_transcriber
-    lrc_text = song_data.get("lrc_lyrics")
-    if not lrc_text:
-        meta = song_data.get("metadata", {})
-        lrc_text = meta.get("embedded_lyrics")
-
-    if not lrc_text:
-        raise HTTPException(status_code=400, detail="No timestamped LRC lyrics found to reflow")
-
-    bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(song_data["bars"], lrc_text)
-
-    updated = lm.update_song_data(song_id, {
-        "bars": bars,
-        "lrc_lyrics": lrc_text,
-        "full_transcript": full_transcript or song_data.get("full_transcript", ""),
-        "lyrics_aligned": True
-    })
-
-    return JSONResponse(updated or song_data)
-
-
-@app.post("/api/songs/{song_id}/transcribe_lyrics")
-async def transcribe_lyrics_endpoint(song_id: str, payload: dict = Body(default={})):
-    """Transcribe lyrics using offline faster-whisper and map words to musical bars."""
     song_data = lm.get_cached_song(song_id)
     if not song_data:
         raise HTTPException(status_code=404, detail="Song not found")
@@ -226,24 +198,29 @@ async def transcribe_lyrics_endpoint(song_id: str, payload: dict = Body(default=
     if not audio_path or not os.path.exists(audio_path):
         raise HTTPException(status_code=404, detail="Audio file not found")
 
-    model_size = payload.get("model_size", "base")
-    language = payload.get("language", None)
-    vad_filter = payload.get("vad_filter", False)
+    lrc_text = song_data.get("lrc_lyrics")
+    if not lrc_text:
+        meta = song_data.get("metadata", {})
+        lrc_text = meta.get("embedded_lyrics")
+    if not lrc_text:
+        lrc_text = song_data.get("full_transcript")
+
+    if not lrc_text:
+        raise HTTPException(status_code=400, detail="No lyrics found to align. Fetch or paste lyrics first.")
 
     try:
         import lyrics_transcriber
-        print(f"🎤 Transcribing lyrics for {song_id} using Whisper ({model_size}, lang={language}, vad={vad_filter})...")
-        res = lyrics_transcriber.transcribe_and_align_lyrics(
+        print(f"🧠 Running MMS_FA neural alignment for {song_id}...")
+        res = lyrics_transcriber.neural_align_lyrics_to_bars(
             audio_path=audio_path,
             bars=song_data["bars"],
-            model_size=model_size,
-            language=language,
-            vad_filter=vad_filter
+            lyrics_text=lrc_text
         )
         updated = lm.update_song_data(song_id, {
             "bars": res["bars"],
-            "full_transcript": res["full_transcript"],
-            "lyrics_language": res["detected_language"]
+            "full_transcript": res["full_transcript"] or song_data.get("full_transcript", ""),
+            "lyrics_aligned": True,
+            "lyrics_neural_aligned": True
         })
         return JSONResponse(updated or song_data)
     except Exception as e:
@@ -253,7 +230,7 @@ async def transcribe_lyrics_endpoint(song_id: str, payload: dict = Body(default=
 
 @app.post("/api/songs/{song_id}/align_lyrics")
 async def align_lyrics_endpoint(song_id: str, payload: dict = Body(...)):
-    """Force-align user-provided official lyrics to audio timestamps using stable-whisper."""
+    """Force-align user-provided lyrics to audio timestamps using MMS_FA neural aligner."""
     song_data = lm.get_cached_song(song_id)
     if not song_data:
         raise HTTPException(status_code=404, detail="Song not found")
@@ -266,25 +243,26 @@ async def align_lyrics_endpoint(song_id: str, payload: dict = Body(...)):
     if not lyrics_text:
         raise HTTPException(status_code=400, detail="No lyrics provided")
 
-    language = payload.get("language", None)
-    model_size = payload.get("model_size", "base")
-
     try:
         import lyrics_transcriber
-        print(f"🎯 Running forced alignment for song {song_id} on provided lyrics...")
-        res = lyrics_transcriber.force_align_official_lyrics(
+        print(f"🎯 Running MMS_FA neural alignment for song {song_id} on provided lyrics...")
+        res = lyrics_transcriber.neural_align_lyrics_to_bars(
             audio_path=audio_path,
             bars=song_data["bars"],
-            official_lyrics_text=lyrics_text,
-            language=language,
-            model_size=model_size
+            lyrics_text=lyrics_text
         )
-        updated = lm.update_song_data(song_id, {
+        has_lrc = ("[" in lyrics_text and "]" in lyrics_text)
+        update_fields = {
             "bars": res["bars"],
             "official_lyrics": lyrics_text,
-            "full_transcript": lyrics_text,
-            "lyrics_aligned": True
-        })
+            "full_transcript": res["full_transcript"] or lyrics_text,
+            "lyrics_aligned": True,
+            "lyrics_neural_aligned": True
+        }
+        if has_lrc:
+            update_fields["lrc_lyrics"] = lyrics_text
+
+        updated = lm.update_song_data(song_id, update_fields)
         return JSONResponse(updated or song_data)
     except Exception as e:
         import traceback
