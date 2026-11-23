@@ -2463,7 +2463,7 @@ saveMetadataModalBtn?.addEventListener('click', async () => {
       libItem.title = newTitle;
       libItem.artist = newArtist;
       libItem.album = newAlbum;
-      renderLibraryList();
+      applyLibraryFilters();
     }
 
     const saveInd = document.getElementById('save-indicator');
@@ -2635,7 +2635,7 @@ applySearchLyricsBtn?.addEventListener('click', async () => {
     const libItem = librarySongs.find(s => s.song_id === currentSong.song_id);
     if (libItem) {
       libItem.has_lyrics = true;
-      renderLibraryList();
+      applyLibraryFilters();
     }
 
     lyricsSearchModal.style.display = 'none';
