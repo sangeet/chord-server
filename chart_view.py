@@ -748,6 +748,29 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       width: 100%;
     }}
 
+    /* Collapse excess height for lines and pills without lyrics */
+    .chord-only-line .lyric-slot,
+    .chord-only-pair .lyric-slot {
+      display: none !important;
+    }
+
+    .chord-only-pair .chord-slot {
+      min-height: auto;
+      line-height: 1;
+    }
+
+    .chord-only-pair {
+      margin-right: 0.65rem;
+      padding: 0;
+    }
+
+    .chord-only-line {
+      align-items: center;
+      padding-top: 0.2rem;
+      padding-bottom: 0.2rem;
+      margin-bottom: 0.4rem;
+    }
+
     /* Responsive Chords Over Lyrics Lines (Formatted Sheet) */
     .phrase-line {{
       display: flex;
@@ -762,7 +785,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     }}
 
     .phrase-line.playing {{
-      background: rgba(245, 158, 11, 0.05);
+      background: rgba(245, 158, 11, 0.06);
       border-left-color: #f59e0b;
     }}
 
@@ -784,7 +807,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       background: rgba(0, 0, 0, 0.04);
     }}
 
-    /* Active Playing Highlight - NO border, NO outline, NO box shadow, NO text shadow, NO boldening (zero text shift) */
+    /* Active Playing Highlight - Prominent amber text color with subtle text shadow */
     .chord-word-pair.active-playing {{
       background: transparent !important;
       outline: none !important;
@@ -798,9 +821,9 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     }}
 
     .chord-word-pair.active-playing .lyric-slot {{
-      color: #fef3c7 !important;
+      color: #fbbf24 !important;
       font-weight: 400 !important;
-      text-shadow: none !important;
+      text-shadow: 0 0 6px rgba(245, 158, 11, 0.45) !important;
     }}
 
     /* Day / Light Theme Fix for Active Playing */
@@ -824,7 +847,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     body.light-theme .chord-word-pair.active-playing .lyric-slot {{
       color: #b45309 !important;
       font-weight: 400 !important;
-      text-shadow: none !important;
+      text-shadow: 0 0 4px rgba(180, 83, 9, 0.3) !important;
     }}
 
     /* Sheet Chord Pill: space-efficient canvas-like chord pill */
@@ -857,13 +880,13 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       border-color: #f59e0b;
     }}
 
-    /* Live Active Chord Pill in Sheet mode - exact canvas glow with 8px box-shadow and no text shifts */
+    /* Live Active Chord Pill in Sheet mode - reduced glow (5px) and no text shifts */
     .sheet-chord-pill.active-chord {{
       background: #f59e0b !important;
       color: #0f1115 !important;
       font-weight: 700 !important;
       border-color: #fbbf24 !important;
-      box-shadow: 0 0 8px rgba(245, 158, 11, 0.7) !important;
+      box-shadow: 0 0 5px rgba(245, 158, 11, 0.6) !important;
       transform: none !important;
     }}
 
@@ -883,7 +906,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       color: #ffffff !important;
       font-weight: 700 !important;
       border-color: #b45309 !important;
-      box-shadow: 0 0 8px rgba(217, 119, 6, 0.5) !important;
+      box-shadow: 0 0 5px rgba(217, 119, 6, 0.45) !important;
       transform: none !important;
     }}
 
