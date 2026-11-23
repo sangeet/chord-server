@@ -753,6 +753,51 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       font-weight: 600;
     }}
 
+    /* Day / Light Theme Fix for Active Playing */
+    body.light-theme .chord-word-pair.active-playing {{
+      background: rgba(2, 132, 199, 0.15) !important;
+      outline: 1.5px solid #0284c7 !important;
+      box-shadow: 0 0 10px rgba(2, 132, 199, 0.25) !important;
+    }}
+
+    body.light-theme .chord-word-pair.active-playing .chord-slot {{
+      color: #0284c7 !important;
+      text-shadow: none !important;
+    }}
+
+    body.light-theme .chord-word-pair.active-playing .lyric-slot {{
+      color: #0f172a !important;
+      font-weight: 700 !important;
+    }}
+
+    .sidebar-sub-chips {{
+      display: flex;
+      gap: 0.3rem;
+      margin-top: 0.35rem;
+      padding-top: 0.35rem;
+      border-top: 1px dashed rgba(255, 255, 255, 0.08);
+    }}
+    body.light-theme .sidebar-sub-chips {{
+      border-top-color: rgba(0, 0, 0, 0.08);
+    }}
+    .subfilter-chip {{
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 0.15rem 0.45rem;
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }}
+    .subfilter-chip:hover, .subfilter-chip.active {{
+      background: var(--chord-bg);
+      border-color: var(--accent);
+      color: var(--accent);
+    }}
+
     .chord-tag.active-playing {{
       background: #38bdf8 !important;
       color: #0b0f17 !important;
@@ -923,6 +968,11 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
           <button class="filter-chip" data-filter="all" id="chip-all">All</button>
           <button class="filter-chip" data-filter="youtube" id="chip-yt">▶ YT</button>
         </div>
+        <div class="sidebar-sub-chips">
+          <button class="subfilter-chip active" data-subfilter="all" id="subchip-all">All</button>
+          <button class="subfilter-chip" data-subfilter="lyrics" id="subchip-lyrics">🎵 Lyrics</button>
+          <button class="subfilter-chip" data-subfilter="nonlyrics" id="subchip-nonlyrics">No Lyrics</button>
+        </div>
       </div>
       <div class="sidebar-song-scroll" id="sidebar-song-list">
         <!-- Rendered by JS -->
@@ -1028,6 +1078,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     let currentAccidental = localStorage.getItem('accidental_mode') || 'flat';
     let currentActiveView = 'rich';
     let currentFilter = 'favorites';
+    let currentSubFilter = 'all';
 
     function transposeChord(chord, semitones, mode = currentAccidental) {{
       if (!chord || chord === '--') return chord;
@@ -1444,6 +1495,16 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       }});
     }});
 
+    // Sub-selector Filter Chips
+    document.querySelectorAll('.sidebar-sub-chips .subfilter-chip').forEach(chip => {{
+      chip.addEventListener('click', () => {{
+        document.querySelectorAll('.sidebar-sub-chips .subfilter-chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        currentSubFilter = chip.dataset.subfilter;
+        renderSidebarList();
+      }});
+    }});
+
     sidebarSearch.addEventListener('input', renderSidebarList);
 
     function renderSidebarList() {{
@@ -1454,6 +1515,13 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
         list = list.filter(s => s.is_favorite);
       }} else if (currentFilter === 'youtube') {{
         list = list.filter(s => s.is_youtube);
+      }}
+
+      // Secondary filtration layer
+      if (currentSubFilter === 'lyrics') {{
+        list = list.filter(s => s.has_lyrics);
+      }} else if (currentSubFilter === 'nonlyrics') {{
+        list = list.filter(s => !s.has_lyrics);
       }}
 
       if (query) {{
