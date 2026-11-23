@@ -68,26 +68,15 @@ def chunk_bars_into_ug_phrases(bars):
     """
     Groups musical bars into natural lyrical phrases / lines (1-2 bars per line for vocals,
     up to 4 for instrumental intro/turnaround), preventing long runaway lines.
+    Does not insert artificial intro/interlude/outro labels.
     """
     phrases = []
     current_phrase = []
-    in_intro = True
     
     for i, bar in enumerate(bars):
         lyric = bar.get("lyrics", "").strip()
         has_lyric = bool(lyric)
         
-        # Section transition check
-        if in_intro and has_lyric:
-            in_intro = False
-            if current_phrase:
-                phrases.append({
-                    "section": "[Intro]",
-                    "type": "instrumental",
-                    "bars": current_phrase
-                })
-                current_phrase = []
-                
         current_phrase.append(bar)
         
         should_break = False
@@ -104,14 +93,7 @@ def chunk_bars_into_ug_phrases(bars):
                 
         if should_break:
             has_vox = any(b.get("lyrics", "").strip() for b in current_phrase)
-            sec = None
-            if in_intro:
-                sec = "[Intro]"
-            elif not has_vox:
-                sec = "[Interlude]"
-                
             phrases.append({
-                "section": sec,
                 "type": "vocal" if has_vox else "instrumental",
                 "bars": current_phrase
             })
@@ -120,7 +102,6 @@ def chunk_bars_into_ug_phrases(bars):
     if current_phrase:
         has_vox = any(b.get("lyrics", "").strip() for b in current_phrase)
         phrases.append({
-            "section": "[Outro]" if not has_vox else None,
             "type": "vocal" if has_vox else "instrumental",
             "bars": current_phrase
         })
@@ -131,6 +112,8 @@ def generate_ug_text(song_data, accidental='flat', semitones=0):
     """
     Generates authentic Ultimate Guitar plain text format with natural 2-bar line wrapping
     and chords positioned right over the lyrics, formatted with chosen accidental and transposition.
+    Separates musical sections/stanzas with newlines when there is timing space or type change,
+    without artificial intro/interlude/outro labels.
     """
     bars = song_data.get("bars", [])
     meta = song_data.get("metadata", {})
@@ -146,25 +129,34 @@ def generate_ug_text(song_data, accidental='flat', semitones=0):
     out.append(f"Key: {key} | Tempo: {bpm} BPM | Tuning: Standard (E A D G B E)\n")
     
     phrases = chunk_bars_into_ug_phrases(bars)
-    current_sec = None
+    prev_phrase = None
     
     for phrase in phrases:
-        sec = phrase.get("section")
-        if sec and sec != current_sec:
-            out.append(f"{sec}")
-            current_sec = sec
-            
         p_bars = phrase["bars"]
         has_lyrics = any(b.get("lyrics", "").strip() for b in p_bars)
+        ch_list = [
+            " ".join([transpose_chord_name(c, semitones, accidental) for c in b.get("chords", [])])
+            for b in p_bars if b.get("chords")
+        ]
         
+        if not has_lyrics and not ch_list:
+            continue
+            
+        if prev_phrase is not None:
+            prev_has_lyrics = any(b.get("lyrics", "").strip() for b in prev_phrase["bars"])
+            prev_end = prev_phrase["bars"][-1].get("end", 0)
+            curr_start = p_bars[0].get("start", 0)
+            prev_bar_idx = prev_phrase["bars"][-1].get("index", 0)
+            curr_bar_idx = p_bars[0].get("index", 0)
+            
+            is_type_change = (prev_has_lyrics != has_lyrics)
+            is_gap = (curr_bar_idx - prev_bar_idx > 1) or (curr_start - prev_end >= 2.5)
+            if is_type_change or is_gap:
+                out.append("")
+                
         if not has_lyrics:
-            ch_list = [
-                " ".join([transpose_chord_name(c, semitones, accidental) for c in b.get("chords", [])])
-                for b in p_bars if b.get("chords")
-            ]
             if ch_list:
                 out.append("  ".join(ch_list))
-                out.append("")
         else:
             chord_chars = []
             lyric_chars = []
@@ -194,8 +186,9 @@ def generate_ug_text(song_data, accidental='flat', semitones=0):
                 out.append(chord_str)
             if lyric_str:
                 out.append(lyric_str)
-            out.append("")
-            
+                
+        prev_phrase = phrase
+        
     return "\n".join(out)
 
 def generate_chordpro_text(song_data, accidental='flat', semitones=0):
@@ -241,17 +234,28 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     
     # 1. Pre-render Formatted Sheet Rows
     rendered_rows_html = []
-    curr_sec = None
+    prev_phrase = None
     
     for phrase in phrases:
-        sec = phrase.get("section")
-        if sec and sec != curr_sec:
-            rendered_rows_html.append(f'<div class="section-heading">{html.escape(sec)}</div>')
-            curr_sec = sec
-            
         p_bars = phrase["bars"]
         has_lyrics = any(b.get("lyrics", "").strip() for b in p_bars)
+        ch_list = [c for b in p_bars for c in b.get("chords", [])]
         
+        if not has_lyrics and not ch_list:
+            continue
+            
+        if prev_phrase is not None:
+            prev_has_lyrics = any(b.get("lyrics", "").strip() for b in prev_phrase["bars"])
+            prev_end = prev_phrase["bars"][-1].get("end", 0)
+            curr_start = p_bars[0].get("start", 0)
+            prev_bar_idx = prev_phrase["bars"][-1].get("index", 0)
+            curr_bar_idx = p_bars[0].get("index", 0)
+            
+            is_type_change = (prev_has_lyrics != has_lyrics)
+            is_gap = (curr_bar_idx - prev_bar_idx > 1) or (curr_start - prev_end >= 2.5)
+            if is_type_change or is_gap:
+                rendered_rows_html.append('<div class="phrase-gap"></div>')
+                
         if not has_lyrics:
             chord_pills = []
             for b in p_bars:
@@ -278,16 +282,32 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
                     f'</div>'
                 )
             rendered_rows_html.append(f'<div class="phrase-line">{"".join(row_items)}</div>')
+        prev_phrase = phrase
             
     content_html = "\n".join(rendered_rows_html)
 
     # 2. Pre-render Interactive Canvas units (clickable with timestamps)
     canvas_units_html = []
+    prev_phrase = None
     for phrase in phrases:
-        sec = phrase.get("section")
-        if sec:
-            canvas_units_html.append(f'<div class="section-heading">{html.escape(sec)}</div>')
         p_bars = phrase["bars"]
+        has_lyrics = any(b.get("lyrics", "").strip() for b in p_bars)
+        ch_list = [c for b in p_bars for c in b.get("chords", [])]
+        if not has_lyrics and not ch_list:
+            continue
+            
+        if prev_phrase is not None:
+            prev_has_lyrics = any(b.get("lyrics", "").strip() for b in prev_phrase["bars"])
+            prev_end = prev_phrase["bars"][-1].get("end", 0)
+            curr_start = p_bars[0].get("start", 0)
+            prev_bar_idx = prev_phrase["bars"][-1].get("index", 0)
+            curr_bar_idx = p_bars[0].get("index", 0)
+            
+            is_type_change = (prev_has_lyrics != has_lyrics)
+            is_gap = (curr_bar_idx - prev_bar_idx > 1) or (curr_start - prev_end >= 2.5)
+            if is_type_change or is_gap:
+                canvas_units_html.append('<div class="phrase-gap"></div>')
+
         unit_items = []
         for b in p_bars:
             chords = b.get("chords", [])
@@ -311,6 +331,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
                 f'</div>'
             )
         canvas_units_html.append(f'<div class="canvas-phrase-row">{"".join(unit_items)}</div>')
+        prev_phrase = phrase
     canvas_html = "\n".join(canvas_units_html)
 
     all_songs_json = json.dumps(library_songs or [])
@@ -683,6 +704,11 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       letter-spacing: 0.05em;
     }}
 
+    .phrase-gap {{
+      height: 1.4rem;
+      width: 100%;
+    }}
+
     /* Responsive Chords Over Lyrics Lines (Formatted Sheet) */
     .phrase-line {{
       display: flex;
@@ -1036,20 +1062,11 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
 
       const phrases = [];
       let currentPhrase = [];
-      let inIntro = true;
 
       for (let i = 0; i < bars.length; i++) {{
         const bar = bars[i];
         const lyric = (bar.lyrics || '').trim();
         const hasLyric = Boolean(lyric);
-
-        if (inIntro && hasLyric) {{
-          inIntro = false;
-          if (currentPhrase.length) {{
-            phrases.push({{ section: '[Intro]', bars: currentPhrase }});
-            currentPhrase = [];
-          }}
-        }}
 
         currentPhrase.push(bar);
 
@@ -1063,40 +1080,42 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
         }}
 
         if (shouldBreak) {{
-          const hasVox = currentPhrase.some(b => (b.lyrics || '').trim().length > 0);
-          phrases.push({{
-            section: inIntro ? '[Intro]' : (!hasVox ? '[Interlude]' : null),
-            bars: currentPhrase
-          }});
+          phrases.push({{ bars: currentPhrase }});
           currentPhrase = [];
         }}
       }}
 
       if (currentPhrase.length) {{
-        const hasVox = currentPhrase.some(b => (b.lyrics || '').trim().length > 0);
-        phrases.push({{
-          section: !hasVox ? '[Outro]' : null,
-          bars: currentPhrase
-        }});
+        phrases.push({{ bars: currentPhrase }});
       }}
 
-      let currentSec = null;
+      let prevPhrase = null;
       for (const phrase of phrases) {{
-        if (phrase.section && phrase.section !== currentSec) {{
-          out.push(phrase.section);
-          currentSec = phrase.section;
-        }}
-
         const pBars = phrase.bars;
         const hasLyrics = pBars.some(b => (b.lyrics || '').trim().length > 0);
+        const chList = pBars.filter(b => b.chords && b.chords.length).map(b => 
+          b.chords.map(c => transposeChord(c, currentTranspose, currentAccidental)).join(' ')
+        );
+
+        if (!hasLyrics && !chList.length) continue;
+
+        if (prevPhrase) {{
+          const prevHasLyrics = prevPhrase.bars.some(b => (b.lyrics || '').trim().length > 0);
+          const prevEnd = prevPhrase.bars[prevPhrase.bars.length - 1].end || 0;
+          const currStart = pBars[0].start || 0;
+          const prevBarIdx = prevPhrase.bars[prevPhrase.bars.length - 1].index || 0;
+          const currBarIdx = pBars[0].index || 0;
+
+          const isTypeChange = (prevHasLyrics !== hasLyrics);
+          const isGap = (currBarIdx - prevBarIdx > 1) || (currStart - prevEnd >= 2.5);
+          if (isTypeChange || isGap) {{
+            out.push('');
+          }}
+        }}
 
         if (!hasLyrics) {{
-          const chList = pBars.filter(b => b.chords && b.chords.length).map(b => 
-            b.chords.map(c => transposeChord(c, currentTranspose, currentAccidental)).join(' ')
-          );
           if (chList.length) {{
             out.push(chList.join('  '));
-            out.push('');
           }}
         }} else {{
           const chordChars = [];
@@ -1125,8 +1144,9 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
           const lyricStr = lyricChars.join('').trimEnd();
           if (chordStr) out.push(chordStr);
           if (lyricStr) out.push(lyricStr);
-          out.push('');
         }}
+
+        prevPhrase = phrase;
       }}
 
       textView.textContent = out.join('\n');

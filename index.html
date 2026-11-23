@@ -1114,6 +1114,11 @@
       letter-spacing: 0.05em;
     }
 
+    .rendered-phrase-gap {
+      height: 1.4rem;
+      width: 100%;
+    }
+
     .rendered-chord-only-line {
       font-family: var(--font-mono);
       font-weight: 700;
@@ -2673,20 +2678,11 @@ function autoResizeTextarea(el) {
 function chunkBarsForUG(bars) {
   const phrases = [];
   let currentPhrase = [];
-  let inIntro = true;
 
   for (let i = 0; i < bars.length; i++) {
     const bar = bars[i];
     const lyric = (bar.lyrics || '').trim();
     const hasLyric = Boolean(lyric);
-
-    if (inIntro && hasLyric) {
-      inIntro = false;
-      if (currentPhrase.length) {
-        phrases.push({ section: '[Intro]', type: 'instrumental', bars: currentPhrase });
-        currentPhrase = [];
-      }
-    }
 
     currentPhrase.push(bar);
 
@@ -2704,23 +2700,13 @@ function chunkBarsForUG(bars) {
     }
 
     if (shouldBreak) {
-      const hasVox = currentPhrase.some(b => (b.lyrics || '').trim().length > 0);
-      phrases.push({
-        section: inIntro ? '[Intro]' : (!hasVox ? '[Interlude]' : null),
-        type: hasVox ? 'vocal' : 'instrumental',
-        bars: currentPhrase
-      });
+      phrases.push({ bars: currentPhrase });
       currentPhrase = [];
     }
   }
 
   if (currentPhrase.length) {
-    const hasVox = currentPhrase.some(b => (b.lyrics || '').trim().length > 0);
-    phrases.push({
-      section: !hasVox ? '[Outro]' : null,
-      type: hasVox ? 'vocal' : 'instrumental',
-      bars: currentPhrase
-    });
+    phrases.push({ bars: currentPhrase });
   }
 
   return phrases;
@@ -2747,23 +2733,34 @@ function updateTextOutputs() {
   let ugText = `${songTitle} - Chords\nby ${songArtist}\nKey: ${displayKey} | Tempo: ${currentSong.bpm || '--'} BPM | Tuning: Standard (E A D G B E)\n\n`;
 
   const phrases = chunkBarsForUG(bars);
-  let currentSec = null;
   const renderedRows = [];
+  let prevPhrase = null;
 
   for (const phrase of phrases) {
-    if (phrase.section && phrase.section !== currentSec) {
-      ugText += `${phrase.section}\n`;
-      renderedRows.push(`<div class="rendered-section-heading">${escapeHtml(phrase.section)}</div>`);
-      currentSec = phrase.section;
-    }
-
     const pBars = phrase.bars;
     const hasLyrics = pBars.some(b => (b.lyrics || '').trim().length > 0);
+    const chList = pBars.filter(b => b.chords && b.chords.length).map(b => b.chords.map(c => formatChordAccidental(c)).join(' '));
+
+    if (!hasLyrics && !chList.length) continue;
+
+    if (prevPhrase) {
+      const prevHasLyrics = prevPhrase.bars.some(b => (b.lyrics || '').trim().length > 0);
+      const prevEnd = prevPhrase.bars[prevPhrase.bars.length - 1].end || 0;
+      const currStart = pBars[0].start || 0;
+      const prevBarIdx = prevPhrase.bars[prevPhrase.bars.length - 1].index || 0;
+      const currBarIdx = pBars[0].index || 0;
+
+      const isTypeChange = (prevHasLyrics !== hasLyrics);
+      const isGap = (currBarIdx - prevBarIdx > 1) || (currStart - prevEnd >= 2.5);
+      if (isTypeChange || isGap) {
+        ugText += '\n';
+        renderedRows.push('<div class="rendered-phrase-gap"></div>');
+      }
+    }
 
     if (!hasLyrics) {
-      const chList = pBars.filter(b => b.chords && b.chords.length).map(b => b.chords.map(c => formatChordAccidental(c)).join(' '));
       if (chList.length) {
-        ugText += chList.join('  ') + '\n\n';
+        ugText += chList.join('  ') + '\n';
         const chordSpans = chList.map(c => `<span style="margin-right: 1.25rem;">${escapeHtml(c)}</span>`).join('');
         renderedRows.push(`<div class="rendered-chord-only-line">${chordSpans}</div>`);
       }
@@ -2807,10 +2804,11 @@ function updateTextOutputs() {
       const lyricStr = lyricChars.join('').trimEnd();
       if (chordStr) ugText += chordStr + '\n';
       if (lyricStr) ugText += lyricStr + '\n';
-      ugText += '\n';
 
       renderedRows.push(`<div class="rendered-phrase-line">${wordPairs.join('')}</div>`);
     }
+
+    prevPhrase = phrase;
   }
 
   // Populate Rendered Sheet
