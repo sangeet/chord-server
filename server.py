@@ -65,6 +65,7 @@ async def get_index():
 @app.api_route("/songs/{song_id}", methods=["GET", "HEAD"], response_class=HTMLResponse)
 @app.api_route("/songs/{song_id}/canvas", methods=["GET", "HEAD"], response_class=HTMLResponse)
 @app.api_route("/songs/{song_id}/chart", methods=["GET", "HEAD"], response_class=HTMLResponse)
+@app.api_route("/songs/{song_id}/sheet", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def get_song_page(song_id: str):
     """Serve the unified song application."""
     song_data = lm.get_cached_song(song_id)

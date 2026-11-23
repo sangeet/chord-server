@@ -348,16 +348,16 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
   <title>{html.escape(title)} - Chords ({html.escape(artist)})</title>
   <style>
     :root {{
-      --bg: #0b0f17;
-      --card-bg: #131926;
-      --sidebar-bg: #0f1420;
-      --text: #f1f5f9;
-      --text-muted: #94a3b8;
-      --chord-color: #38bdf8;
-      --chord-bg: rgba(56, 189, 248, 0.12);
-      --section-color: #c084fc;
-      --border: rgba(255, 255, 255, 0.1);
-      --accent: #38bdf8;
+      --bg: #0f1318;
+      --card-bg: #14181f;
+      --sidebar-bg: #111419;
+      --text: #d1d7d4;
+      --text-muted: #8b9894;
+      --chord-color: #fbbf24;
+      --chord-bg: rgba(245, 158, 11, 0.12);
+      --section-color: #34d399;
+      --border: rgba(255, 255, 255, 0.08);
+      --accent: #f59e0b;
       --font-mono: 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
       --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     }}
@@ -507,7 +507,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
 
     .sidebar-song-item.active {{
       background: var(--chord-bg);
-      border-color: rgba(56, 189, 248, 0.4);
+      border-color: rgba(245, 158, 11, 0.4);
     }}
 
     .song-item-t {{
@@ -536,8 +536,8 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     }}
 
     .badge-key {{
-      background: rgba(56, 189, 248, 0.15);
-      color: var(--accent);
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--chord-color);
       padding: 1px 4px;
       border-radius: 3px;
       font-family: var(--font-mono);
@@ -617,33 +617,40 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     .clean-audio-bar {{
       display: inline-flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: 0.5rem;
       background: rgba(0,0,0,0.25);
-      padding: 0.2rem 0.5rem;
+      padding: 0.2rem 0.6rem;
       border-radius: 6px;
       border: 1px solid var(--border);
+      flex: 1;
+      min-width: 180px;
     }}
 
     .clean-audio-bar .btn-play {{
       background: var(--accent);
       border: none;
-      color: #000;
+      color: #0f1318;
       font-weight: 700;
       border-radius: 4px;
-      padding: 0.2rem 0.5rem;
+      padding: 0.2rem 0.55rem;
       cursor: pointer;
       font-size: 0.75rem;
+      flex-shrink: 0;
     }}
 
     .clean-audio-time {{
       font-family: var(--font-mono);
       font-size: 0.75rem;
       color: var(--text-muted);
-      min-width: 70px;
+      min-width: 65px;
+      flex-shrink: 0;
+      white-space: nowrap;
     }}
 
     .clean-audio-seek {{
-      width: 90px;
+      flex: 1;
+      width: 100%;
+      min-width: 60px;
       cursor: pointer;
       accent-color: var(--accent);
     }}
@@ -738,30 +745,32 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     }}
 
     .chord-word-pair.active-playing {{
-      background: rgba(56, 189, 248, 0.18) !important;
-      outline: 1.5px solid rgba(56, 189, 248, 0.7);
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+      background: rgba(245, 158, 11, 0.16) !important;
+      outline: 1.5px solid rgba(245, 158, 11, 0.65) !important;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.3);
+      border-radius: 4px;
     }}
 
     .chord-word-pair.active-playing .chord-slot {{
-      color: #38bdf8 !important;
-      text-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+      color: #fbbf24 !important;
+      text-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
     }}
 
     .chord-word-pair.active-playing .lyric-slot {{
-      color: #ffffff !important;
+      color: #fef3c7 !important;
       font-weight: 600;
     }}
 
     /* Day / Light Theme Fix for Active Playing */
     body.light-theme .chord-word-pair.active-playing {{
-      background: rgba(2, 132, 199, 0.15) !important;
-      outline: 1.5px solid #0284c7 !important;
-      box-shadow: 0 0 10px rgba(2, 132, 199, 0.25) !important;
+      background: rgba(217, 119, 6, 0.15) !important;
+      outline: 1.5px solid #d97706 !important;
+      box-shadow: 0 0 10px rgba(217, 119, 6, 0.25) !important;
+      border-radius: 4px;
     }}
 
     body.light-theme .chord-word-pair.active-playing .chord-slot {{
-      color: #0284c7 !important;
+      color: #b45309 !important;
       text-shadow: none !important;
     }}
 
@@ -799,11 +808,11 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
     }}
 
     .chord-tag.active-playing {{
-      background: #38bdf8 !important;
-      color: #0b0f17 !important;
+      background: #f59e0b !important;
+      color: #0f1318 !important;
       border-radius: 3px;
       padding: 1px 4px;
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.6);
     }}
 
     .chord-slot {{
@@ -875,19 +884,19 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       border-radius: 4px;
       cursor: pointer;
       margin-right: 0.3rem;
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      border: 1px solid rgba(245, 158, 11, 0.3);
       transition: all 0.15s ease;
     }}
 
     .canvas-chord-pill:hover {{
       transform: translateY(-1px);
-      box-shadow: 0 2px 6px rgba(56, 189, 248, 0.4);
+      box-shadow: 0 2px 6px rgba(245, 158, 11, 0.4);
     }}
 
     .canvas-chord-pill.active-chord {{
-      background: #38bdf8;
-      color: #000;
-      box-shadow: 0 0 10px #38bdf8;
+      background: #f59e0b;
+      color: #0f1318;
+      box-shadow: 0 0 10px #f59e0b;
     }}
 
     .canvas-lyric-line {{

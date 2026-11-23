@@ -6,20 +6,20 @@
   <title>Offline Chord Finder & Song Library</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --card-bg: #131926;
-      --sidebar-bg: #0f1420;
-      --card-border: #1e293b;
-      --border: rgba(255, 255, 255, 0.1);
+      --bg: #0f1318;
+      --card-bg: #14181f;
+      --sidebar-bg: #111419;
+      --card-border: #232a35;
+      --border: rgba(255, 255, 255, 0.08);
       --primary: #f59e0b;
       --primary-hover: #d97706;
-      --accent: #38bdf8;
+      --accent: #f59e0b;
       --success: #10b981;
-      --text: #f1f5f9;
-      --text-muted: #94a3b8;
-      --chord-color: #38bdf8;
-      --chord-bg: rgba(56, 189, 248, 0.12);
-      --section-color: #c084fc;
+      --text: #d1d7d4;
+      --text-muted: #8b9894;
+      --chord-color: #fbbf24;
+      --chord-bg: rgba(245, 158, 11, 0.12);
+      --section-color: #34d399;
       --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, Menlo, Monaco, Consolas, monospace;
       --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
@@ -222,7 +222,7 @@
 
     .sidebar-song-item.active {
       background: var(--chord-bg);
-      border-color: rgba(56, 189, 248, 0.4);
+      border-color: rgba(245, 158, 11, 0.4);
     }
 
     .song-item-t {
@@ -281,36 +281,77 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      background: rgba(11, 15, 23, 0.95);
+      background: rgba(15, 19, 24, 0.95);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
-      padding: 0.4rem 1rem;
+      padding: 0.35rem 1.25rem 0.35rem 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .top-toolbar-row {
       display: flex;
       align-items: center;
+      gap: 0.6rem;
+      width: 100%;
+    }
+
+    .top-toolbar-row-between {
       justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      gap: 0.35rem;
+    }
+
+    @media (max-width: 900px) {
+      .top-toolbar-row-between {
+        flex-wrap: wrap;
+      }
     }
 
     .toolbar-group {
       display: flex;
       align-items: center;
-      gap: 0.45rem;
+      gap: 0.35rem;
       flex-wrap: wrap;
+    }
+
+    .top-toolbar-row .toolbar-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 900px) {
+      .top-toolbar-row {
+        flex-wrap: wrap;
+      }
+      .top-toolbar-row .toolbar-group {
+        flex-wrap: wrap;
+      }
     }
 
     .song-toolbar-info {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.45rem;
       font-size: 0.84rem;
+      flex-shrink: 0;
+      margin-left: auto;
+      white-space: nowrap;
     }
 
     .song-inline-title {
-      font-size: 0.96rem;
+      font-size: 0.95rem;
       font-weight: 700;
-      color: #fff;
+      color: #e6edea;
       cursor: pointer;
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .song-inline-title:hover {
       color: var(--accent);
@@ -319,40 +360,48 @@
     .song-inline-artist {
       color: var(--text-muted);
       font-size: 0.82rem;
+      max-width: 120px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .key-inline-pill {
-      color: var(--accent);
-      background: rgba(56, 189, 248, 0.12);
+      color: var(--chord-color);
+      background: var(--chord-bg);
       padding: 1px 6px;
       border-radius: 4px;
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      border: 1px solid rgba(245, 158, 11, 0.3);
       cursor: pointer;
       font-weight: 600;
       font-size: 0.8rem;
       font-family: var(--font-mono);
     }
 
-    /* Integrated Audio Player */
+    /* Integrated Audio Player - Auto-expands to fill row smoothly */
     .clean-audio-bar {
       display: inline-flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: 0.5rem;
       background: rgba(0,0,0,0.3);
-      padding: 0.2rem 0.5rem;
+      padding: 0.2rem 0.6rem;
       border-radius: 6px;
       border: 1px solid var(--border);
+      flex: 1;
+      min-width: 160px;
+      margin-right: 0.5rem;
     }
 
     .clean-audio-bar .btn-play {
       background: var(--accent);
       border: none;
-      color: #000;
+      color: #0f1318;
       font-weight: 700;
       border-radius: 4px;
       padding: 0.2rem 0.55rem;
       cursor: pointer;
       font-size: 0.75rem;
+      flex-shrink: 0;
     }
 
     .clean-audio-time {
@@ -360,10 +409,14 @@
       font-size: 0.75rem;
       color: var(--text-muted);
       min-width: 65px;
+      flex-shrink: 0;
+      white-space: nowrap;
     }
 
     .clean-audio-seek {
-      width: 85px;
+      flex: 1;
+      width: 100%;
+      min-width: 60px;
       cursor: pointer;
       accent-color: var(--accent);
     }
@@ -373,21 +426,28 @@
       display: flex;
       align-items: center;
       gap: 0.35rem;
-      max-width: 320px;
-      min-width: 180px;
+      flex-shrink: 0;
+      white-space: nowrap;
     }
 
-    .omni-input {
-      flex: 1;
+    .topbar-importer .omni-input {
+      width: 140px;
+      min-width: 100px;
+      max-width: 180px;
       background: rgba(0,0,0,0.3);
       border: 1px solid var(--border);
-      color: #fff;
+      color: var(--text);
       padding: 0.25rem 0.55rem;
       border-radius: 5px;
       font-size: 0.78rem;
       outline: none;
     }
-    .omni-input:focus { border-color: var(--accent); }
+    .topbar-importer .omni-input:focus { border-color: var(--accent); }
+
+    #omni-file-label {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
 
     .lan-pill-compact {
       background: rgba(0,0,0,0.3);
@@ -410,14 +470,14 @@
       background: rgba(255,255,255,0.06);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 0.2rem 0.45rem;
+      padding: 0.18rem 0.42rem;
       border-radius: 4px;
       font-size: 0.74rem;
       font-weight: 500;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 0.25rem;
+      gap: 0.22rem;
       text-decoration: none;
       transition: all 0.15s;
       white-space: nowrap;
@@ -435,9 +495,9 @@
     }
 
     .btn-clean-link {
-      color: #38bdf8 !important;
-      border-color: rgba(56, 189, 248, 0.4) !important;
-      background: rgba(56, 189, 248, 0.1) !important;
+      color: #fbbf24 !important;
+      border-color: rgba(245, 158, 11, 0.4) !important;
+      background: rgba(245, 158, 11, 0.1) !important;
       font-weight: 600;
     }
 
@@ -564,9 +624,9 @@
     }
 
     .badge-mini.key-badge {
-      background: rgba(56, 189, 248, 0.15);
-      color: #38bdf8;
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.3);
       font-weight: 600;
     }
 
@@ -800,16 +860,21 @@
 
     .tab-btn {
       background: transparent;
-      border: none;
+      border: 1px solid transparent;
       color: var(--text-muted);
-      padding: 0.45rem 0.9rem;
+      padding: 0.22rem 0.55rem;
       cursor: pointer;
       font-weight: 600;
-      font-size: 0.9rem;
+      font-size: 0.8rem;
       border-radius: 4px;
+      white-space: nowrap;
     }
 
-    .tab-btn.active { color: #fff; background: var(--card-border); }
+    .tab-btn.active {
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
 
     /* Ultimate Guitar Chart Editor */
     .chart-container {
@@ -961,8 +1026,8 @@
     }
 
     .ug-chord-pill {
-      color: #38bdf8;
-      background: rgba(56, 189, 248, 0.12);
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.12);
       padding: 0.1rem 0.4rem;
       border-radius: 4px;
       display: inline-flex;
@@ -970,7 +1035,7 @@
       gap: 0.2rem;
       font-size: 0.8rem;
       font-weight: 700;
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      border: 1px solid rgba(245, 158, 11, 0.3);
       cursor: pointer;
       transition: all 0.12s ease;
       white-space: nowrap;
@@ -1012,7 +1077,7 @@
       border-radius: 4px;
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid rgba(255, 255, 255, 0.12);
-      color: #f1f5f9;
+      color: #d1d7d4;
       font-size: 1.02rem;
       font-family: inherit;
       cursor: grab;
@@ -1022,9 +1087,9 @@
     }
 
     .ug-word-pill:hover {
-      background: rgba(56, 189, 248, 0.18);
-      border-color: #38bdf8;
-      color: #fff;
+      background: rgba(245, 158, 11, 0.15);
+      border-color: #f59e0b;
+      color: #ffffff;
     }
 
     .ug-word-pill.dragging-lead {
@@ -1094,8 +1159,9 @@
     }
 
     .mode-btn.active {
-      background: #3b82f6;
-      color: #fff;
+      background: #10b981;
+      color: #0f1318;
+      font-weight: 700;
       box-shadow: 0 1px 3px rgba(0,0,0,0.3);
     }
 
@@ -1116,7 +1182,7 @@
     .ug-lyric-line {
       font-size: 1.05rem;
       font-weight: 500;
-      color: #f8fafc;
+      color: #d1d7d4;
       letter-spacing: 0.01em;
       line-height: 1.6rem;
       min-height: 1.6rem;
@@ -1133,7 +1199,7 @@
       background: transparent;
       border: none;
       border-bottom: 1px dashed rgba(255, 255, 255, 0.15);
-      color: #f8fafc;
+      color: #d1d7d4;
       font-family: inherit;
       font-size: 1.05rem;
       font-weight: 500;
@@ -1145,7 +1211,7 @@
 
     .ug-lyric-input:focus {
       border-bottom-color: var(--accent);
-      background: rgba(56, 189, 248, 0.07);
+      background: rgba(245, 158, 11, 0.07);
     }
 
     .ug-lyric-input::placeholder {
@@ -1158,10 +1224,10 @@
     .tab-content-text {
       width: 100%;
       min-height: 450px;
-      background: #0d0f12;
+      background: #0f1318;
       border: 1px solid var(--card-border);
       border-radius: 6px;
-      color: #e5e7eb;
+      color: #d1d7d4;
       font-family: var(--font-mono);
       font-size: 0.92rem;
       padding: 1.25rem;
@@ -1173,7 +1239,7 @@
 
     /* Rendered UG Sheet Preview */
     .sheet-preview-rendered {
-      background: #0d0f12;
+      background: #0f1318;
       border: 1px solid var(--card-border);
       border-radius: 8px;
       padding: 1.5rem;
@@ -1226,36 +1292,38 @@
 
     /* Active Playing Highlight - Dark Theme */
     .rendered-chord-word.active-playing, .chord-word-pair.active-playing {
-      background: rgba(56, 189, 248, 0.18) !important;
-      outline: 1.5px solid rgba(56, 189, 248, 0.7);
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+      background: rgba(245, 158, 11, 0.16) !important;
+      outline: 1.5px solid rgba(245, 158, 11, 0.65) !important;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.3) !important;
       border-radius: 4px;
     }
 
     .rendered-chord-word.active-playing .rendered-chord-slot,
     .chord-word-pair.active-playing .chord-slot {
-      color: #38bdf8 !important;
-      text-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+      color: #fbbf24 !important;
+      text-shadow: 0 0 8px rgba(245, 158, 11, 0.8) !important;
     }
 
     .rendered-chord-word.active-playing .rendered-lyric-slot,
     .chord-word-pair.active-playing .lyric-slot {
-      color: #ffffff !important;
+      color: #fef3c7 !important;
       font-weight: 600;
     }
 
     /* Active Playing Highlight - Day / Light Theme Fix */
     body.light-theme .rendered-chord-word.active-playing,
     body.light-theme .chord-word-pair.active-playing {
-      background: rgba(2, 132, 199, 0.15) !important;
-      outline: 1.5px solid #0284c7 !important;
-      box-shadow: 0 0 10px rgba(2, 132, 199, 0.25) !important;
+      background: rgba(217, 119, 6, 0.15) !important;
+      outline: 1.5px solid #d97706 !important;
+      box-shadow: 0 0 10px rgba(217, 119, 6, 0.25) !important;
       border-radius: 4px;
     }
 
     body.light-theme .rendered-chord-word.active-playing .rendered-chord-slot,
     body.light-theme .chord-word-pair.active-playing .chord-slot {
-      color: #0284c7 !important;
+      color: #b45309 !important;
+      text-shadow: none !important;
+    }
       text-shadow: none !important;
     }
 
@@ -1300,7 +1368,7 @@
     }
 
     .rendered-section-heading {
-      color: #c084fc;
+      color: var(--section-color);
       font-weight: 700;
       font-size: 0.95rem;
       font-family: var(--font-mono);
@@ -1317,7 +1385,7 @@
     .rendered-chord-only-line {
       font-family: var(--font-mono);
       font-weight: 700;
-      color: #38bdf8;
+      color: var(--chord-color);
       font-size: 1.05rem;
       margin: 0.5rem 0 0.85rem;
       letter-spacing: 0.15em;
@@ -1391,87 +1459,92 @@
     <div class="main-content">
       <!-- Unified Sleek Sticky Toolbar -->
       <header class="top-toolbar" id="top-toolbar">
-        <div class="toolbar-group">
-          <button class="btn btn-micro" id="toggle-library-btn" title="Toggle Song Library (Sidebar)" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">
+        <!-- Row 1: Transport, Omnibar Importer, Auto-expanding Audio Player & Song Info -->
+        <div class="top-toolbar-row">
+          <button class="btn btn-micro" id="toggle-library-btn" title="Toggle Song Library (Sidebar)" style="padding: 0.25rem 0.6rem; font-size: 0.8rem; flex-shrink: 0;">
             <span>☰</span> <span id="sidebar-toggle-text">Songs</span>
           </button>
 
           <!-- Omnibar Importer -->
           <div class="topbar-importer" id="topbar-importer">
             <input type="text" class="omni-input" id="omni-import-input" placeholder="YouTube link or audio path...">
-            <button class="btn btn-sm btn-primary" id="omni-import-btn" title="Import YouTube or load file path" style="background: #e11d48; border-color: #f43f5e; color: #fff; padding: 0.25rem 0.65rem; font-size: 0.8rem; font-weight: 600;">
+            <button class="btn btn-sm btn-primary" id="omni-import-btn" title="Import YouTube or load file path" style="background: #e11d48; border-color: #f43f5e; color: #fff; padding: 0.25rem 0.65rem; font-size: 0.8rem; font-weight: 600; flex-shrink: 0;">
               <span id="omni-btn-icon">▶</span> <span id="omni-btn-text">Import</span>
             </button>
-            <label class="btn btn-sm btn-secondary" id="omni-file-label" title="Upload audio file (.mp3, .wav, .m4a, .flac)" style="padding: 0.25rem 0.6rem; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem;">
+            <label class="btn btn-sm btn-secondary" id="omni-file-label" title="Upload audio file (.mp3, .wav, .m4a, .flac)" style="padding: 0.25rem 0.6rem; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem; flex-shrink: 0; white-space: nowrap;">
               <span>📁</span> <span>Upload</span>
               <input type="file" id="audio-file-input" class="file-input" accept="audio/*" style="display:none;">
             </label>
           </div>
 
-          <!-- Integrated Audio Player -->
+          <!-- Integrated Audio Player (Auto-expands smoothly across row) -->
           <div class="clean-audio-bar">
             <button class="btn-play" id="play-pause-btn" style="min-width: 32px;">▶</button>
             <span class="clean-audio-time" id="time-display">0:00 / 0:00</span>
             <input type="range" class="clean-audio-seek" id="seek-slider" min="0" max="100" value="0" step="0.1">
           </div>
+
+          <!-- Song Info Line -->
+          <div class="song-toolbar-info" id="song-toolbar-info">
+            <strong class="song-inline-title" id="meta-title" title="Click to edit title">--</strong>
+            <span class="song-inline-artist" id="meta-artist">Unknown Artist</span>
+            <span class="key-inline-pill" id="meta-key" title="Click to toggle Flats / Sharps">--</span>
+            <span class="badge-mini" id="meta-bpm">-- BPM</span>
+            <span class="save-indicator saved" id="save-indicator" style="font-size: 0.72rem; padding: 1px 5px;">✓ Saved</span>
+          </div>
         </div>
 
-        <!-- Song Info Line -->
-        <div class="toolbar-group song-toolbar-info" id="song-toolbar-info">
-          <strong class="song-inline-title" id="meta-title" title="Click to edit title">--</strong>
-          <span class="song-inline-artist" id="meta-artist">Unknown Artist</span>
-          <span class="key-inline-pill" id="meta-key" title="Click to toggle Flats / Sharps">--</span>
-          <span class="badge-mini" id="meta-bpm">-- BPM</span>
-          <span class="save-indicator saved" id="save-indicator" style="font-size: 0.72rem; padding: 1px 5px;">✓ Saved</span>
-        </div>
+        <!-- Row 2: View Mode Switcher & Action Buttons -->
+        <div class="top-toolbar-row top-toolbar-row-between">
+          <div class="toolbar-group">
+            <div class="tabs view-mode-switcher" style="display: inline-flex; gap: 0.25rem;">
+              <button class="tab-btn active" id="tab-interactive" title="Canvas Editor with Word Shift, Inline Lyrics & Tools">✋ Canvas</button>
+              <button class="tab-btn" id="tab-sheet" title="Clean Sheet Music Viewer">🎨 Sheet</button>
+              <button class="tab-btn" id="tab-ug-text" title="Monospace Plain Text UG Chart">🔤 Plain</button>
+              <button class="tab-btn" id="tab-chordpro" title="ChordPro Text Format">📄 ChordPro</button>
+            </div>
 
-        <!-- View Mode Switcher & Action Buttons -->
-        <div class="toolbar-group">
-          <div class="tabs view-mode-switcher" style="display: inline-flex; gap: 0.25rem;">
-            <button class="tab-btn active" id="tab-interactive" title="Canvas Editor with Word Shift, Inline Lyrics & Tools">✋ Canvas</button>
-            <button class="tab-btn" id="tab-sheet" title="Clean Sheet Music Viewer">🎨 Sheet</button>
-            <button class="tab-btn" id="tab-ug-text" title="Monospace Plain Text UG Chart">🔤 Plain</button>
-            <button class="tab-btn" id="tab-chordpro" title="ChordPro Text Format">📄 ChordPro</button>
+            <button class="btn-micro active" id="btn-accidental-toggle" title="Toggle Enharmonic: Flats (♭) / Sharps (♯)">
+              <span id="accidental-toggle-icon">♭</span> <span id="accidental-toggle-label">Flats</span>
+            </button>
           </div>
 
-          <button class="btn-micro active" id="btn-accidental-toggle" title="Toggle Enharmonic: Flats (♭) / Sharps (♯)">
-            <span id="accidental-toggle-icon">♭</span> <span id="accidental-toggle-label">Flats</span>
-          </button>
+          <div class="toolbar-group">
+            <!-- Canvas / Editor Action Buttons -->
+            <div class="toolbar-group" id="editor-actions-group" style="display: inline-flex;">
+              <button class="btn-micro" id="header-fav-btn" title="Toggle Favorite">
+                <span id="header-fav-icon">☆</span> <span>Fav</span>
+              </button>
+              <button class="btn-micro" id="btn-edit-metadata" title="Edit Song Title & Artist">✏️ Info</button>
+              <button class="btn-micro" id="btn-fetch-syncedlyrics" title="Fetch synced lyrics online">
+                <span id="syncedlyrics-icon">🎵</span> <span id="syncedlyrics-btn-text">Lyrics</span>
+              </button>
+              <button class="btn-micro" id="btn-neural-align" title="Neural Acoustic Word Alignment">
+                <span id="neural-align-icon">🧠</span> <span id="neural-align-btn-text">Align</span>
+              </button>
+              <button class="btn-micro" id="btn-open-align-modal" title="Paste lyrics manually">📝 Paste</button>
+              <button class="btn-micro" id="btn-save-lyrics-header" title="Save changes to disk" style="color: #34d399; border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.1);">💾 Save</button>
+              <button class="btn-micro btn-danger-micro" id="btn-delete-song" title="Delete Song from Library">🗑️</button>
+            </div>
 
-          <!-- Canvas / Editor Action Buttons -->
-          <div class="toolbar-group" id="editor-actions-group" style="display: inline-flex;">
-            <button class="btn-micro" id="header-fav-btn" title="Toggle Favorite">
-              <span id="header-fav-icon">☆</span> <span>Fav</span>
-            </button>
-            <button class="btn-micro" id="btn-edit-metadata" title="Edit Song Title & Artist">✏️ Info</button>
-            <button class="btn-micro" id="btn-fetch-syncedlyrics" title="Fetch synced lyrics online">
-              <span id="syncedlyrics-icon">🎵</span> <span id="syncedlyrics-btn-text">Lyrics</span>
-            </button>
-            <button class="btn-micro" id="btn-neural-align" title="Neural Acoustic Word Alignment">
-              <span id="neural-align-icon">🧠</span> <span id="neural-align-btn-text">Align</span>
-            </button>
-            <button class="btn-micro" id="btn-open-align-modal" title="Paste lyrics manually">📝 Paste</button>
-            <button class="btn-micro" id="btn-save-lyrics-header" title="Save changes to disk" style="color: #34d399; border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.1);">💾 Save</button>
-            <button class="btn-micro btn-danger-micro" id="btn-delete-song" title="Delete Song from Library">🗑️</button>
+            <!-- Sheet / Viewer Action Buttons -->
+            <div class="toolbar-group" id="viewer-actions-group" style="display: none;">
+              <button class="btn-micro" id="btn-transpose-down" title="Transpose Down 1 Semitone">♭ -1</button>
+              <span class="btn-micro" id="transpose-label" style="cursor: default; font-family: var(--font-mono); font-weight: 700;">Key: --</span>
+              <button class="btn-micro" id="btn-transpose-up" title="Transpose Up 1 Semitone">♯ +1</button>
+              <button class="btn-micro" id="btn-transpose-reset" title="Reset Transposition" style="font-size: 0.72rem;">Reset</button>
+              <button class="btn-micro" id="btn-font-down" title="Decrease Font Size">A-</button>
+              <button class="btn-micro" id="btn-font-up" title="Increase Font Size">A+</button>
+              <button class="btn-micro" id="btn-autoscroll" title="Hands-free auto-scroll">📜 Scroll</button>
+              <button class="btn-micro" id="btn-copy-header" title="Copy Current View Text">📋 Copy</button>
+              <button class="btn-micro" id="btn-print" title="Print Sheet Music">🖨️</button>
+            </div>
+
+            <button class="btn-micro" id="btn-theme" title="Toggle Light / Dark Theme">🌓</button>
+            <span class="lan-pill-compact" id="copy-lan-btn" title="Click to copy WiFi Tablet Link">
+              📱 <span id="tablet-url-display">WiFi</span>
+            </span>
           </div>
-
-          <!-- Sheet / Viewer Action Buttons -->
-          <div class="toolbar-group" id="viewer-actions-group" style="display: none;">
-            <button class="btn-micro" id="btn-transpose-down" title="Transpose Down 1 Semitone">♭ -1</button>
-            <span class="btn-micro" id="transpose-label" style="cursor: default; font-family: var(--font-mono); font-weight: 700;">Key: --</span>
-            <button class="btn-micro" id="btn-transpose-up" title="Transpose Up 1 Semitone">♯ +1</button>
-            <button class="btn-micro" id="btn-transpose-reset" title="Reset Transposition" style="font-size: 0.72rem;">Reset</button>
-            <button class="btn-micro" id="btn-font-down" title="Decrease Font Size">A-</button>
-            <button class="btn-micro" id="btn-font-up" title="Increase Font Size">A+</button>
-            <button class="btn-micro" id="btn-autoscroll" title="Hands-free auto-scroll">📜 Scroll</button>
-            <button class="btn-micro" id="btn-copy-header" title="Copy Current View Text">📋 Copy</button>
-            <button class="btn-micro" id="btn-print" title="Print Sheet Music">🖨️</button>
-          </div>
-
-          <button class="btn-micro" id="btn-theme" title="Toggle Light / Dark Theme">🌓</button>
-          <span class="lan-pill-compact" id="copy-lan-btn" title="Click to copy WiFi Tablet Link">
-            📱 <span id="tablet-url-display">WiFi</span>
-          </span>
         </div>
       </header>
 
@@ -1482,7 +1555,7 @@
       <main class="sheet-wrapper" id="player-section">
         <!-- Status / Loading -->
         <div id="status-box" style="display: none; margin-bottom: 0.85rem;">
-          <div id="status-text" style="font-weight: 600; font-size: 0.85rem; color: #38bdf8;">Analyzing audio...</div>
+          <div id="status-text" style="font-weight: 600; font-size: 0.85rem; color: var(--accent);">Analyzing audio...</div>
           <div class="progress-bar-container" style="margin-top: 0.4rem;">
             <div class="progress-bar" id="progress-bar"></div>
           </div>
@@ -1529,7 +1602,7 @@
             <span id="save-status" style="font-size: 0.82rem; color: #34d399;">✓ All changes saved to disk</span>
           </div>
           <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-            <a id="btn-open-clean-sheet-action" target="_blank" class="btn btn-secondary" style="color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.1); text-decoration: none; font-size: 0.85rem;" title="Open standalone clean sheet in a new tab">
+            <a id="btn-open-clean-sheet-action" target="_blank" class="btn btn-secondary" style="color: #fbbf24; border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.1); text-decoration: none; font-size: 0.85rem;" title="Open standalone clean sheet in a new tab">
               <span>🗗</span> <span>Clean Tab</span>
             </a>
             <button class="btn btn-secondary" id="btn-copy">📋 Copy Chart</button>
@@ -1881,19 +1954,24 @@ async function fetchLanInfo() {
     const res = await fetch('/api/lan_info');
     if (res.ok) {
       const data = await res.json();
-      document.getElementById('tablet-url-display').textContent = data.tablet_url;
+      const btn = document.getElementById('copy-lan-btn');
+      if (btn) {
+        btn.dataset.url = data.tablet_url;
+        btn.title = `Access on Tablet: ${data.tablet_url} (Click to copy)`;
+      }
     }
   } catch (e) {
     console.error("Failed to load LAN info:", e);
   }
 }
 
-document.getElementById('copy-lan-btn').addEventListener('click', () => {
-  const url = document.getElementById('tablet-url-display').textContent;
+document.getElementById('copy-lan-btn')?.addEventListener('click', () => {
+  const btn = document.getElementById('copy-lan-btn');
+  const url = btn.dataset.url || window.location.origin;
   navigator.clipboard.writeText(url).then(() => {
-    const orig = document.getElementById('copy-lan-btn').textContent;
-    document.getElementById('copy-lan-btn').textContent = '✅ Copied!';
-    setTimeout(() => { document.getElementById('copy-lan-btn').textContent = orig; }, 1800);
+    const orig = btn.innerHTML;
+    btn.innerHTML = '✅ Copied!';
+    setTimeout(() => { btn.innerHTML = orig; }, 1800);
   });
 });
 
@@ -2133,8 +2211,8 @@ async function loadSongLibrary() {
     const pathSegments = window.location.pathname.split('/').filter(Boolean);
     if (pathSegments.length >= 2 && pathSegments[0] === 'songs') {
       const targetId = pathSegments[1];
-      const targetView = pathSegments[2]; // 'chart' or 'canvas'
-      const initialMode = targetView === 'chart' ? 'sheet' : 'interactive';
+      const targetView = pathSegments[2]; // 'chart', 'sheet', or 'canvas'
+      const initialMode = (targetView === 'chart' || targetView === 'sheet') ? 'sheet' : 'interactive';
       switchMainView(initialMode, false);
       loadCachedSongById(targetId);
     } else if (librarySongs.length > 0) {
@@ -2152,7 +2230,7 @@ async function loadSongLibrary() {
 window.addEventListener('popstate', (e) => {
   const segments = window.location.pathname.split('/').filter(Boolean);
   if (segments.length >= 2 && segments[0] === 'songs') {
-    const view = segments[2] === 'chart' ? 'sheet' : 'interactive';
+    const view = (segments[2] === 'chart' || segments[2] === 'sheet') ? 'sheet' : 'interactive';
     switchMainView(view, false);
     loadCachedSongById(segments[1]);
   }
@@ -2406,10 +2484,10 @@ function loadSongIntoWorkspace(songData) {
   updateHeaderFavButton(Boolean(songData.is_favorite));
 
   if (songData.lyrics_neural_aligned) {
-    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "AI Aligned ✓";
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Aligned ✓";
     if (neuralAlignIcon) neuralAlignIcon.textContent = "✅";
   } else {
-    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Neural Align";
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Align";
     if (neuralAlignIcon) neuralAlignIcon.textContent = "🧠";
   }
 
@@ -3075,7 +3153,7 @@ function updateTextOutputs() {
   if (sheetRendered) {
     sheetRendered.innerHTML = `
       <div style="border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 1.5rem;">
-        <h2 style="margin: 0 0 0.35rem; font-size: 1.6rem; color: #fff;">${escapeHtml(songTitle)}</h2>
+        <h2 style="margin: 0 0 0.35rem; font-size: 1.6rem; color: var(--text);">${escapeHtml(songTitle)}</h2>
         <div style="color: var(--text-muted); font-size: 1rem; margin-bottom: 0.75rem;">by ${escapeHtml(songArtist)}</div>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
           <span class="badge-mini key-badge">Key: ${escapeHtml(formatChordAccidental(currentSong.key || '--'))}</span>
