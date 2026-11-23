@@ -257,15 +257,34 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
                 rendered_rows_html.append('<div class="phrase-gap"></div>')
                 
         if not has_lyrics:
-            chord_pills = []
+            row_items = []
             for b in p_bars:
+                chords = b.get("chords", [])
+                if not chords:
+                    continue
                 start_t = b.get("start", 0)
                 end_t = b.get("end", 0)
-                for c in b.get("chords", []):
+                dur = max(0.1, end_t - start_t)
+                step = dur / max(1, len(chords))
+                ch_pills = []
+                for idx, c in enumerate(chords):
                     c_disp = convert_chord_accidental(c, accidental)
-                    chord_pills.append(f'<span class="chord-tag" data-orig-chord="{html.escape(c)}" data-start="{start_t}" data-end="{end_t}">{html.escape(c_disp)}</span>')
-            if chord_pills:
-                rendered_rows_html.append(f'<div class="chord-only-line">{" ".join(chord_pills)}</div>')
+                    c_start = round(start_t + idx * step, 2)
+                    c_end = round(start_t + (idx + 1) * step, 2)
+                    ch_pills.append(
+                        f'<span class="sheet-chord-pill" data-real-start="{c_start}" data-real-end="{c_end}" '
+                        f'data-orig-chord="{html.escape(c)}" title="{html.escape(c_disp)} ({c_start}s) • Click to seek">'
+                        f'{html.escape(c_disp)}</span>'
+                    )
+                ch_html = "".join(ch_pills)
+                row_items.append(
+                    f'<div class="chord-word-pair chord-only-pair" data-start="{start_t}" data-end="{end_t}" title="Bar {b.get("index", "")} • Click to seek">'
+                    f'  <div class="chord-slot">{ch_html}</div>'
+                    f'  <div class="lyric-slot">&nbsp;</div>'
+                    f'</div>'
+                )
+            if row_items:
+                rendered_rows_html.append(f'<div class="phrase-line chord-only-line">{"".join(row_items)}</div>')
         else:
             row_items = []
             for b in p_bars:
@@ -273,15 +292,24 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
                 lyric = b.get("lyrics", "").strip()
                 start_t = b.get("start", 0)
                 end_t = b.get("end", 0)
-                ch_html = " ".join([
-                    f'<span class="chord-tag" data-orig-chord="{html.escape(c)}" data-start="{start_t}" data-end="{end_t}">{html.escape(convert_chord_accidental(c, accidental))}</span>'
-                    for c in chords
-                ])
+                dur = max(0.1, end_t - start_t)
+                step = dur / max(1, len(chords))
+                ch_pills = []
+                for idx, c in enumerate(chords):
+                    c_disp = convert_chord_accidental(c, accidental)
+                    c_start = round(start_t + idx * step, 2)
+                    c_end = round(start_t + (idx + 1) * step, 2)
+                    ch_pills.append(
+                        f'<span class="sheet-chord-pill" data-real-start="{c_start}" data-real-end="{c_end}" '
+                        f'data-orig-chord="{html.escape(c)}" title="{html.escape(c_disp)} ({c_start}s) • Click to seek">'
+                        f'{html.escape(c_disp)}</span>'
+                    )
+                ch_html = "".join(ch_pills) if ch_pills else '&nbsp;'
                 ly_html = html.escape(lyric) if lyric else '&nbsp;'
                 
                 row_items.append(
                     f'<div class="chord-word-pair" data-start="{start_t}" data-end="{end_t}">'
-                    f'  <div class="chord-slot">{ch_html if chords else "&nbsp;"}</div>'
+                    f'  <div class="chord-slot">{ch_html}</div>'
                     f'  <div class="lyric-slot">{ly_html}</div>'
                     f'</div>'
                 )
@@ -779,6 +807,67 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       font-weight: 700 !important;
     }}
 
+    /* Sheet Chord Pill: space-efficient canvas-like chord pill */
+    .sheet-chord-pill {{
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.1rem 0.35rem;
+      margin-right: 0.3rem;
+      border-radius: 4px;
+      font-family: var(--font-mono, monospace);
+      font-size: 0.85rem;
+      font-weight: 700;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.28);
+      color: #fbbf24;
+      cursor: pointer;
+      user-select: none;
+      line-height: 1.15;
+      vertical-align: middle;
+      transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+    }}
+
+    .sheet-chord-pill:last-child {{
+      margin-right: 0;
+    }}
+
+    .sheet-chord-pill:hover {{
+      background: rgba(245, 158, 11, 0.22);
+      border-color: #f59e0b;
+      transform: translateY(-1px);
+    }}
+
+    /* Live Active Chord Pill in Sheet mode - exact canvas glow & transition */
+    .sheet-chord-pill.active-chord {{
+      background: #f59e0b !important;
+      color: #0f1115 !important;
+      font-weight: 850 !important;
+      border-color: #fbbf24 !important;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.85) !important;
+      transform: scale(1.08);
+    }}
+
+    body.light-theme .sheet-chord-pill {{
+      background: rgba(217, 119, 6, 0.08);
+      border: 1px solid rgba(217, 119, 6, 0.3);
+      color: #b45309;
+    }}
+
+    body.light-theme .sheet-chord-pill:hover {{
+      background: rgba(217, 119, 6, 0.2);
+      border-color: #d97706;
+    }}
+
+    body.light-theme .sheet-chord-pill.active-chord {{
+      background: #d97706 !important;
+      color: #ffffff !important;
+      font-weight: 850 !important;
+      border-color: #b45309 !important;
+      box-shadow: 0 0 10px rgba(217, 119, 6, 0.5) !important;
+      transform: scale(1.08);
+    }}
+
     .sidebar-sub-chips {{
       display: flex;
       gap: 0.3rem;
@@ -1122,7 +1211,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       }}
 
       // Update rich sheet & canvas chord tags
-      document.querySelectorAll('.chord-tag, .canvas-chord-pill').forEach(tag => {{
+      document.querySelectorAll('.chord-tag, .sheet-chord-pill, .canvas-chord-pill').forEach(tag => {{
         const orig = tag.dataset.origChord;
         if (orig) {{
           tag.textContent = transposeChord(orig, currentTranspose, currentAccidental);
@@ -1428,19 +1517,10 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
         }}
       }});
 
-      // 2. Highlight active chord tag in chord-only lines
-      document.querySelectorAll('.chord-only-line .chord-tag').forEach(tag => {{
-        const st = parseFloat(tag.dataset.start);
-        const en = parseFloat(tag.dataset.end);
-        if (!isNaN(st) && !isNaN(en) && en > st) {{
-          tag.classList.toggle('active-playing', cur >= st && cur < en);
-        }}
-      }});
-
-      // 3. Highlight active chord in Canvas mode
-      document.querySelectorAll('.canvas-chord-pill').forEach(pill => {{
-        const st = parseFloat(pill.dataset.start);
-        const en = parseFloat(pill.dataset.end);
+      // 2. Highlight active chord pill with exact acoustic millisecond timing (Sheet & Canvas)
+      document.querySelectorAll('.sheet-chord-pill, .canvas-chord-pill, .chord-only-line .chord-tag').forEach(pill => {{
+        const st = parseFloat(pill.dataset.realStart || pill.dataset.start);
+        const en = parseFloat(pill.dataset.realEnd || pill.dataset.end);
         if (!isNaN(st) && !isNaN(en)) {{
           pill.classList.toggle('active-chord', cur >= st && cur < en);
         }}
@@ -1449,7 +1529,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
 
     cleanAudio.addEventListener('ended', () => {{
       btnAudioPlay.textContent = '▶';
-      document.querySelectorAll('.chord-word-pair, .chord-tag, .canvas-chord-pill').forEach(el => {{
+      document.querySelectorAll('.chord-word-pair, .chord-tag, .canvas-chord-pill, .sheet-chord-pill').forEach(el => {{
         el.classList.remove('active-playing', 'active-chord');
       }});
     }});
@@ -1459,10 +1539,11 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       cleanAudio.currentTime = (e.target.value / 100) * dur;
     }});
 
-    // Clicking ANY chord word pair, chord tag, or canvas pill seeks audio & plays
-    document.querySelectorAll('.chord-word-pair, .chord-only-line .chord-tag, .canvas-chord-pill').forEach(el => {{
-      el.addEventListener('click', () => {{
-        const st = parseFloat(el.dataset.start);
+    // Clicking ANY chord word pair, sheet chord pill, or canvas pill seeks audio & plays
+    document.querySelectorAll('.chord-word-pair, .sheet-chord-pill, .canvas-chord-pill').forEach(el => {{
+      el.addEventListener('click', (e) => {{
+        if (el.classList.contains('sheet-chord-pill')) e.stopPropagation();
+        const st = parseFloat(el.dataset.realStart || el.dataset.start);
         if (!isNaN(st)) {{
           cleanAudio.currentTime = st;
           cleanAudio.play().then(() => {{

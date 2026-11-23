@@ -935,15 +935,19 @@
 
     /* Ultimate Guitar Inspired Lyrics-First Canvas */
     .ug-canvas-container {
-      background: #0f1318;
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      padding: 1.5rem 2rem;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0.5rem 0 3rem 0;
       font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
-      color: #e2e8f0;
-      max-height: 65vh;
-      overflow-y: auto;
-      scroll-behavior: smooth;
+      color: var(--text);
+      max-height: none;
+      overflow-y: visible;
+    }
+
+    .ug-phrase-gap {
+      height: 1.5rem;
+      width: 100%;
     }
 
     .ug-header-meta {
@@ -1239,11 +1243,15 @@
 
     /* Rendered UG Sheet Preview */
     .sheet-preview-rendered {
-      background: #0f1318;
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      padding: 1.5rem;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0.5rem 0 3rem 0;
       line-height: 1.5;
+    }
+
+    .rendered-chord-word.rendered-chord-only-item {
+      margin-right: 1.25rem;
     }
 
     .rendered-phrase-line {
@@ -1324,13 +1332,72 @@
       color: #b45309 !important;
       text-shadow: none !important;
     }
-      text-shadow: none !important;
-    }
 
     body.light-theme .rendered-chord-word.active-playing .rendered-lyric-slot,
     body.light-theme .chord-word-pair.active-playing .lyric-slot {
       color: #0f172a !important;
       font-weight: 700 !important;
+    }
+
+    /* Sheet Chord Pill: space-efficient canvas-like chord pill */
+    .sheet-chord-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.1rem 0.35rem;
+      margin-right: 0.3rem;
+      border-radius: 4px;
+      font-family: var(--font-mono, monospace);
+      font-size: 0.85rem;
+      font-weight: 700;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.28);
+      color: #fbbf24;
+      cursor: pointer;
+      user-select: none;
+      line-height: 1.15;
+      vertical-align: middle;
+      transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .sheet-chord-pill:last-child {
+      margin-right: 0;
+    }
+
+    .sheet-chord-pill:hover {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: #f59e0b;
+      transform: translateY(-1px);
+    }
+
+    /* Live Active Chord Pill in Sheet mode - exact canvas glow & transition */
+    .sheet-chord-pill.active-chord {
+      background: #f59e0b !important;
+      color: #0f1115 !important;
+      font-weight: 850 !important;
+      border-color: #fbbf24 !important;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.85) !important;
+      transform: scale(1.08);
+    }
+
+    body.light-theme .sheet-chord-pill {
+      background: rgba(217, 119, 6, 0.08);
+      border: 1px solid rgba(217, 119, 6, 0.3);
+      color: #b45309;
+    }
+
+    body.light-theme .sheet-chord-pill:hover {
+      background: rgba(217, 119, 6, 0.2);
+      border-color: #d97706;
+    }
+
+    body.light-theme .sheet-chord-pill.active-chord {
+      background: #d97706 !important;
+      color: #ffffff !important;
+      font-weight: 850 !important;
+      border-color: #b45309 !important;
+      box-shadow: 0 0 10px rgba(217, 119, 6, 0.5) !important;
+      transform: scale(1.08);
     }
 
     .sidebar-sub-chips {
@@ -1563,9 +1630,9 @@
 
         <!-- View 1: Interactive Bar Grid with Lyrics (Default Canvas / Editor) -->
         <div id="view-interactive" class="view-panel">
-          <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-            <div id="mode-instruction">💡 Click any lyric or chord to jump to that moment in the music. Edit lyrics directly inline.</div>
-            <div style="display: flex; align-items: center; gap: 0.75rem;">
+          <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem;">
+            <div id="mode-instruction" style="color: var(--text-muted); font-size: 0.8rem;">💡 Drag any word to move it and subsequent words. Double-click any bar to replay from it.</div>
+            <div style="display: flex; align-items: center; gap: 0.45rem;">
               <div class="mode-toggle-group">
                 <button class="mode-btn active" id="mode-drag-btn" title="Drag-and-Drop Word & Phrase Mode">
                   <span>✋</span> <span>Word Shift Mode</span>
@@ -1574,7 +1641,15 @@
                   <span>✏️</span> <span>Text Mode</span>
                 </button>
               </div>
-              <span style="font-size: 0.75rem; color: #64748b;">UG Chords Canvas</span>
+
+              <!-- Top Icon-Only Save & Download JSON Buttons -->
+              <button class="btn btn-micro" id="btn-save-lyrics" title="Save changes to disk" style="color: #34d399; border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.1); padding: 0.22rem 0.55rem; font-size: 0.85rem;">
+                💾
+              </button>
+              <button class="btn btn-micro" id="btn-export-json" title="Download Song JSON" style="padding: 0.22rem 0.55rem; font-size: 0.85rem;">
+                📥
+              </button>
+              <span id="save-status" style="font-size: 0.78rem; color: #34d399; margin-left: 0.2rem;">✓ Saved</span>
             </div>
           </div>
           <div class="ug-canvas-container" id="bars-chart"></div>
@@ -1593,21 +1668,6 @@
         <!-- View 4: ChordPro Text -->
         <div id="view-chordpro" class="view-panel" style="display: none;">
           <textarea class="tab-content-text" id="chordpro-output" readonly></textarea>
-        </div>
-
-        <!-- Actions Row -->
-        <div class="action-row" id="canvas-action-row" style="margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
-          <div style="display: flex; gap: 0.6rem; align-items: center;">
-            <button class="btn btn-secondary" id="btn-save-lyrics" style="font-size: 0.85rem; padding: 0.45rem 0.9rem;">💾 Save Now</button>
-            <span id="save-status" style="font-size: 0.82rem; color: #34d399;">✓ All changes saved to disk</span>
-          </div>
-          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-            <a id="btn-open-clean-sheet-action" target="_blank" class="btn btn-secondary" style="color: #fbbf24; border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.1); text-decoration: none; font-size: 0.85rem;" title="Open standalone clean sheet in a new tab">
-              <span>🗗</span> <span>Clean Tab</span>
-            </a>
-            <button class="btn btn-secondary" id="btn-copy">📋 Copy Chart</button>
-            <button class="btn btn-secondary" id="btn-export-json">💾 Download JSON</button>
-          </div>
         </div>
       </main>
     </div>
@@ -2686,6 +2746,43 @@ function createChordPill(cEvent) {
   return pill;
 }
 
+function chunkUnitsIntoPhrases(units) {
+  const phrases = [];
+  let currentPhrase = [];
+
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    const lyric = (u.lyrics || '').trim();
+    const hasLyric = Boolean(lyric);
+
+    currentPhrase.push(u);
+
+    let shouldBreak = false;
+    if (!hasLyric) {
+      const nextHasLyric = (i + 1 < units.length) && Boolean((units[i + 1].lyrics || '').trim());
+      if (currentPhrase.length >= 4 || nextHasLyric) shouldBreak = true;
+    } else {
+      const totalLen = currentPhrase.reduce((acc, unit) => acc + (unit.lyrics || '').trim().length, 0);
+      const lastText = lyric;
+      const nextHasLyric = (i + 1 < units.length) && Boolean((units[i + 1].lyrics || '').trim());
+      if (currentPhrase.length >= 3 || totalLen >= 40 || /[.!?,;:]$/.test(lastText) || !nextHasLyric) {
+        shouldBreak = true;
+      }
+    }
+
+    if (shouldBreak) {
+      phrases.push({ units: currentPhrase });
+      currentPhrase = [];
+    }
+  }
+
+  if (currentPhrase.length) {
+    phrases.push({ units: currentPhrase });
+  }
+
+  return phrases;
+}
+
 function renderInteractiveChart() {
   barsChart.innerHTML = '';
   const bars = currentSong.bars || [];
@@ -2694,18 +2791,37 @@ function renderInteractiveChart() {
   const units = getDisplayUnits();
   if (!units.length) return;
 
-  // Group display units into visual lines of up to 4 units
-  const UNITS_PER_LINE = 4;
-  for (let i = 0; i < units.length; i += UNITS_PER_LINE) {
-    const chunkUnits = units.slice(i, i + UNITS_PER_LINE);
+  const phrases = chunkUnitsIntoPhrases(units);
+  let prevPhrase = null;
+
+  phrases.forEach((phrase, pIdx) => {
+    const chunkUnits = phrase.units;
 
     // Skip chunk if completely devoid of both chords and lyrics
-    const hasContent = chunkUnits.some(u => (u.chords && u.chords.length) || (u.lyrics && u.lyrics.trim()));
-    if (!hasContent) continue;
+    const hasLyrics = chunkUnits.some(u => (u.lyrics || '').trim().length > 0);
+    const hasChords = chunkUnits.some(u => u.chords && u.chords.length > 0);
+    if (!hasLyrics && !hasChords) return;
+
+    // Natural lyrical paragraph / timing gap matching Sheet mode
+    if (prevPhrase) {
+      const prevHasLyrics = prevPhrase.units.some(u => (u.lyrics || '').trim().length > 0);
+      const prevEnd = prevPhrase.units[prevPhrase.units.length - 1].end || 0;
+      const currStart = chunkUnits[0].start || 0;
+      const prevBarIdx = prevPhrase.units[prevPhrase.units.length - 1].primaryBarIdx || 0;
+      const currBarIdx = chunkUnits[0].primaryBarIdx || 0;
+
+      const isTypeChange = (prevHasLyrics !== hasLyrics);
+      const isGap = (currBarIdx - prevBarIdx > 1) || (currStart - prevEnd >= 2.5);
+      if (isTypeChange || isGap) {
+        const gapEl = document.createElement('div');
+        gapEl.className = 'ug-phrase-gap';
+        barsChart.appendChild(gapEl);
+      }
+    }
 
     const phraseBlock = document.createElement('div');
     phraseBlock.className = 'ug-phrase-block';
-    phraseBlock.id = `line-${Math.floor(i / UNITS_PER_LINE)}`;
+    phraseBlock.id = `line-${pIdx}`;
     phraseBlock.dataset.start = chunkUnits[0].start;
     phraseBlock.dataset.end = chunkUnits[chunkUnits.length - 1].end;
 
@@ -3003,7 +3119,8 @@ function renderInteractiveChart() {
 
     phraseBlock.appendChild(unitsRow);
     barsChart.appendChild(phraseBlock);
-  }
+    prevPhrase = phrase;
+  });
 }
 
 function autoResizeTextarea(el) {
@@ -3073,6 +3190,22 @@ function updateTextOutputs() {
   const renderedRows = [];
   let prevPhrase = null;
 
+  function getBarChordPillsHtml(b) {
+    const chords = b.chords || [];
+    if (!chords.length) return '&nbsp;';
+    const bStart = b.start || 0;
+    const bEnd = b.end || (bStart + 2.0);
+    const dur = Math.max(0.1, bEnd - bStart);
+    const step = dur / chords.length;
+
+    return chords.map((c, idx) => {
+      const formatted = formatChordAccidental(c);
+      const cStart = Number((bStart + idx * step).toFixed(2));
+      const cEnd = Number((bStart + (idx + 1) * step).toFixed(2));
+      return `<span class="sheet-chord-pill" data-real-start="${cStart}" data-real-end="${cEnd}" data-orig-chord="${escapeHtml(c)}" title="${escapeHtml(formatted)} (${formatTime(cStart)}) • Click to seek">${escapeHtml(formatted)}</span>`;
+    }).join('');
+  }
+
   for (const phrase of phrases) {
     const pBars = phrase.bars;
     const hasLyrics = pBars.some(b => (b.lyrics || '').trim().length > 0);
@@ -3098,8 +3231,20 @@ function updateTextOutputs() {
     if (!hasLyrics) {
       if (chList.length) {
         ugText += chList.join('  ') + '\n';
-        const chordSpans = chList.map(c => `<span style="margin-right: 1.25rem;">${escapeHtml(c)}</span>`).join('');
-        renderedRows.push(`<div class="rendered-chord-only-line">${chordSpans}</div>`);
+        const chordItems = [];
+        for (const b of pBars) {
+          if (!b.chords || !b.chords.length) continue;
+          const pillsHtml = getBarChordPillsHtml(b);
+          chordItems.push(`
+            <div class="rendered-chord-word rendered-chord-only-item" data-start="${b.start || 0}" data-end="${b.end || 0}" title="Bar ${(b.index ?? '')} • Click to seek">
+              <div class="rendered-chord-slot">${pillsHtml}</div>
+              <div class="rendered-lyric-slot">&nbsp;</div>
+            </div>
+          `);
+        }
+        if (chordItems.length) {
+          renderedRows.push(`<div class="rendered-phrase-line rendered-chord-only-line">${chordItems.join('')}</div>`);
+        }
       }
     } else {
       const chordChars = [];
@@ -3126,12 +3271,12 @@ function updateTextOutputs() {
         }
         for (const c of ly) lyricChars.push(c);
 
-        // HTML word pair that wraps together naturally
-        const chHtml = chords.length ? chords.map(c => `<span>${escapeHtml(c)}</span>`).join(' ') : '&nbsp;';
+        // HTML word pair that wraps together naturally with individual acoustic chord pills
+        const pillsHtml = getBarChordPillsHtml(b);
         const lyHtml = ly ? escapeHtml(ly) : '&nbsp;';
         wordPairs.push(`
           <div class="rendered-chord-word" data-start="${b.start || 0}" data-end="${b.end || 0}">
-            <div class="rendered-chord-slot">${chHtml}</div>
+            <div class="rendered-chord-slot">${pillsHtml}</div>
             <div class="rendered-lyric-slot">${lyHtml}</div>
           </div>
         `);
@@ -3168,6 +3313,20 @@ function updateTextOutputs() {
     sheetRendered.querySelectorAll('.rendered-chord-word').forEach(pair => {
       pair.addEventListener('click', () => {
         const st = parseFloat(pair.dataset.start);
+        if (!isNaN(st)) {
+          nativeAudio.currentTime = st;
+          nativeAudio.play().then(() => {
+            playPauseBtn.textContent = '⏸ Pause';
+          }).catch(() => {});
+        }
+      });
+    });
+
+    // Click directly on individual chord pill seeks to that specific chord!
+    sheetRendered.querySelectorAll('.sheet-chord-pill').forEach(pill => {
+      pill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const st = parseFloat(pill.dataset.realStart);
         if (!isNaN(st)) {
           nativeAudio.currentTime = st;
           nativeAudio.play().then(() => {
@@ -4094,8 +4253,8 @@ nativeAudio.addEventListener('timeupdate', () => {
     }
   });
 
-  // Highlight active chord pill with exact acoustic millisecond timing
-  const chordPills = document.querySelectorAll('.ug-chord-pill');
+  // Highlight active chord pill with exact acoustic millisecond timing (Canvas & Sheet)
+  const chordPills = document.querySelectorAll('.ug-chord-pill, .sheet-chord-pill');
   chordPills.forEach(pill => {
     const cStart = parseFloat(pill.dataset.realStart);
     const cEnd = parseFloat(pill.dataset.realEnd);
@@ -4107,7 +4266,7 @@ nativeAudio.addEventListener('timeupdate', () => {
 
 nativeAudio.addEventListener('ended', () => {
   playPauseBtn.textContent = '▶ Play';
-  document.querySelectorAll('.rendered-chord-word.active-playing, .chord-word-pair.active-playing, .ug-unit.active-beat, .ug-chord-pill.active-chord').forEach(el => {
+  document.querySelectorAll('.rendered-chord-word.active-playing, .chord-word-pair.active-playing, .ug-unit.active-beat, .ug-chord-pill.active-chord, .sheet-chord-pill.active-chord').forEach(el => {
     el.classList.remove('active-playing', 'active-beat', 'active-chord');
   });
 });
