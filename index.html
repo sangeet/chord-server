@@ -1034,6 +1034,9 @@
               </div>
             </div>
             <div class="header-actions" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+              <button class="btn btn-secondary" id="btn-edit-metadata" title="Edit Song Title, Artist & Album" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(148, 163, 184, 0.4); background: rgba(148, 163, 184, 0.12); color: #cbd5e1;">
+                <span>✏️</span> <span>Edit Info</span>
+              </button>
               <button class="btn btn-secondary" id="header-fav-btn" title="Toggle Favorite" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.12); color: #fbbf24;">
                 <span id="header-fav-icon">☆</span> <span id="header-fav-text">Favorite</span>
               </button>
@@ -1185,44 +1188,101 @@ e.g.
     </div>
   </div>
 
-  <!-- Modal: Search Synced Lyrics Online -->
-  <div id="lyrics-search-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); z-index: 1000; align-items: center; justify-content: center; padding: 1.5rem;">
-    <div style="background: #15191f; border: 1px solid var(--card-border); border-radius: 10px; max-width: 540px; width: 100%; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);">
+  <!-- Modal: Edit Song Info (Title, Artist, Album) -->
+  <div id="edit-metadata-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); z-index: 1000; align-items: center; justify-content: center; padding: 1.5rem;">
+    <div style="background: #15191f; border: 1px solid var(--card-border); border-radius: 10px; max-width: 480px; width: 100%; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);">
       <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--card-border); padding-bottom: 0.75rem;">
         <h3 style="margin: 0; font-size: 1.15rem; color: #fff; display: flex; align-items: center; gap: 0.5rem;">
-          <span>🔍</span> <span>Search Synced Lyrics Online</span>
+          <span>✏️</span> <span>Edit Song Information</span>
+        </h3>
+        <button id="close-metadata-modal-btn" style="background: transparent; border: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer;">&times;</button>
+      </div>
+
+      <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0; line-height: 1.4;">
+        Clean up video or file titles and artists. This helps accurate online lyrics matching and organizes your song library.
+      </p>
+
+      <div>
+        <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Song Title</label>
+        <input type="text" class="path-input" id="edit-meta-title" placeholder="e.g. Lag Ja Gale" style="width: 100%;">
+      </div>
+
+      <div>
+        <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Artist Name</label>
+        <input type="text" class="path-input" id="edit-meta-artist" placeholder="e.g. Lata Mangeshkar" style="width: 100%;">
+      </div>
+
+      <div>
+        <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Album / Film (optional)</label>
+        <input type="text" class="path-input" id="edit-meta-album" placeholder="e.g. Woh Kaun Thi?" style="width: 100%;">
+      </div>
+
+      <div id="edit-meta-status" style="display: none; padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 0.85rem;"></div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; border-top: 1px solid var(--card-border); padding-top: 0.75rem;">
+        <button class="btn btn-secondary" id="cancel-metadata-modal-btn">Cancel</button>
+        <button class="btn btn-primary" id="save-metadata-modal-btn" style="background: #2563eb; border-color: #3b82f6;">
+          <span>💾</span> <span>Save Information</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Search & Sync Lyrics Online / Manual Editor -->
+  <div id="lyrics-search-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); z-index: 1000; align-items: center; justify-content: center; padding: 1.5rem;">
+    <div style="background: #15191f; border: 1px solid var(--card-border); border-radius: 10px; max-width: 620px; width: 100%; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--card-border); padding: 1.1rem 1.4rem 0.75rem;">
+        <h3 style="margin: 0; font-size: 1.15rem; color: #fff; display: flex; align-items: center; gap: 0.5rem;">
+          <span>🎵</span> <span>Fetch & Sync Lyrics</span>
         </h3>
         <button id="close-search-modal-btn" style="background: transparent; border: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer;">&times;</button>
       </div>
 
-      <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0; line-height: 1.4;">
-        Searches synced LRC databases (LRCLIB, NetEase, Musixmatch). Edit the search fields below if the audio file had messy or missing tags.
-      </p>
+      <div style="overflow-y: auto; padding: 1rem 1.4rem; display: flex; flex-direction: column; gap: 0.85rem;">
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0; line-height: 1.4;">
+          Search online databases (LRCLIB, NetEase, Musixmatch), or paste manual/demo lyrics below.
+        </p>
 
-      <div style="display: flex; gap: 0.75rem;">
-        <div style="flex: 1;">
-          <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Song Title</label>
-          <input type="text" class="path-input" id="search-lyric-title" placeholder="e.g. Yellow" style="width: 100%;">
+        <!-- Search Inputs Row -->
+        <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--card-border); border-radius: 8px; padding: 0.85rem; display: flex; flex-direction: column; gap: 0.65rem;">
+          <div style="display: flex; gap: 0.75rem;">
+            <div style="flex: 1;">
+              <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Song Title</label>
+              <input type="text" class="path-input" id="search-lyric-title" placeholder="e.g. Lag Ja Gale" style="width: 100%;">
+            </div>
+            <div style="flex: 1;">
+              <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Artist</label>
+              <input type="text" class="path-input" id="search-lyric-artist" placeholder="e.g. Lata Mangeshkar" style="width: 100%;">
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 0.75rem; align-items: flex-end;">
+            <div style="flex: 1;">
+              <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Or Custom Query (optional)</label>
+              <input type="text" class="path-input" id="search-lyric-query" placeholder="e.g. Lag Ja Gale Lata Mangeshkar" style="width: 100%;">
+            </div>
+            <button class="btn btn-secondary" id="submit-search-lyrics-btn" style="background: #2563eb; border-color: #3b82f6; color: #fff; white-space: nowrap; height: 38px; display: flex; align-items: center; gap: 0.4rem; padding: 0 1rem;">
+              <span id="search-submit-icon">🔍</span> <span id="search-submit-text">Search Online</span>
+            </button>
+          </div>
         </div>
-        <div style="flex: 1;">
-          <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Artist</label>
-          <input type="text" class="path-input" id="search-lyric-artist" placeholder="e.g. Coldplay" style="width: 100%;">
+
+        <div id="search-lyric-status" style="display: none; padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 0.85rem;"></div>
+
+        <!-- Lyrics Textarea: user can inspect fetched lyrics, edit them, or paste manual lyrics directly -->
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+            <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted);">Lyrics (Synced [mm:ss.xx] or Plain Text):</label>
+            <span id="search-lyric-line-count" style="font-size: 0.75rem; color: var(--text-muted);">0 lines</span>
+          </div>
+          <textarea id="search-lyric-textarea" class="path-input" placeholder="Search online above or paste manual lyrics here:&#10;[00:01.66] Lag ja gale ki phir ye haseen raat ho na ho&#10;[00:10.57] Shayad phir is janam mein mulaqat ho na ho..." style="width: 100%; min-height: 180px; font-family: monospace; font-size: 0.82rem; line-height: 1.5; resize: vertical; padding: 0.6rem;"></textarea>
         </div>
       </div>
 
-      <div>
-        <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Or Custom Search Query (optional)</label>
-        <input type="text" class="path-input" id="search-lyric-query" placeholder="e.g. Maine Suna Hai Shreya Ghoshal" style="width: 100%;">
-      </div>
-
-      <div id="search-lyric-status" style="display: none; padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 0.85rem;"></div>
-
-      <div id="search-lyric-preview" style="display: none; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; padding: 0.6rem; font-family: monospace; font-size: 0.8rem; color: #a5f3fc; max-height: 120px; overflow-y: auto; white-space: pre-wrap;"></div>
-
-      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; border-top: 1px solid var(--card-border); padding-top: 0.75rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--card-border); padding: 0.75rem 1.4rem; background: rgba(0,0,0,0.2);">
         <button class="btn btn-secondary" id="cancel-search-modal-btn">Cancel</button>
-        <button class="btn btn-primary" id="submit-search-lyrics-btn" style="background: #2563eb; border-color: #3b82f6;">
-          <span id="search-submit-icon">🔍</span> <span id="search-submit-text">Search & Sync</span>
+        <button class="btn btn-primary" id="apply-search-lyrics-btn" style="background: #059669; border-color: #10b981; color: #fff; display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 1.2rem; font-weight: 600;">
+          <span id="apply-lyrics-icon">💾</span> <span id="apply-lyrics-text">Apply & Sync to Music</span>
         </button>
       </div>
     </div>
@@ -1244,7 +1304,18 @@ const loadYtBtn = document.getElementById('load-yt-btn');
 const ytBtnIcon = document.getElementById('yt-btn-icon');
 const ytBtnText = document.getElementById('yt-btn-text');
 
-// Lyrics Search Modal Elements
+// Metadata Modal Elements
+const editMetadataModal = document.getElementById('edit-metadata-modal');
+const btnEditMetadata = document.getElementById('btn-edit-metadata');
+const closeMetadataModalBtn = document.getElementById('close-metadata-modal-btn');
+const cancelMetadataModalBtn = document.getElementById('cancel-metadata-modal-btn');
+const saveMetadataModalBtn = document.getElementById('save-metadata-modal-btn');
+const editMetaTitle = document.getElementById('edit-meta-title');
+const editMetaArtist = document.getElementById('edit-meta-artist');
+const editMetaAlbum = document.getElementById('edit-meta-album');
+const editMetaStatus = document.getElementById('edit-meta-status');
+
+// Lyrics Search & Sync Modal Elements
 const lyricsSearchModal = document.getElementById('lyrics-search-modal');
 const closeSearchModalBtn = document.getElementById('close-search-modal-btn');
 const cancelSearchModalBtn = document.getElementById('cancel-search-modal-btn');
@@ -1256,6 +1327,11 @@ const searchLyricStatus = document.getElementById('search-lyric-status');
 const searchLyricPreview = document.getElementById('search-lyric-preview');
 const searchSubmitIcon = document.getElementById('search-submit-icon');
 const searchSubmitText = document.getElementById('search-submit-text');
+const searchLyricTextarea = document.getElementById('search-lyric-textarea');
+const searchLyricLineCount = document.getElementById('search-lyric-line-count');
+const applySearchLyricsBtn = document.getElementById('apply-search-lyrics-btn');
+const applyLyricsIcon = document.getElementById('apply-lyrics-icon');
+const applyLyricsText = document.getElementById('apply-lyrics-text');
 const statusBox = document.getElementById('status-box');
 const statusText = document.getElementById('status-text');
 const progressBar = document.getElementById('progress-bar');
@@ -2316,7 +2392,114 @@ btnSaveLyrics.addEventListener('click', () => {
   triggerAutoSave();
 });
 
-// Open Search Synced Lyrics Modal
+// --- Metadata Editing ---
+btnEditMetadata?.addEventListener('click', () => {
+  if (!currentSong || !currentSong.song_id) return;
+  const meta = currentSong.metadata || {};
+  editMetaTitle.value = meta.title || currentSong.filename || '';
+  editMetaArtist.value = (meta.artist && meta.artist !== 'Unknown Artist') ? meta.artist : '';
+  editMetaAlbum.value = (meta.album && meta.album !== 'Unknown Album') ? meta.album : '';
+  editMetaStatus.style.display = 'none';
+  editMetadataModal.style.display = 'flex';
+  editMetaTitle.focus();
+});
+
+document.getElementById('meta-title')?.addEventListener('click', () => btnEditMetadata?.click());
+document.getElementById('meta-artist')?.addEventListener('click', () => btnEditMetadata?.click());
+
+closeMetadataModalBtn?.addEventListener('click', () => {
+  editMetadataModal.style.display = 'none';
+});
+
+cancelMetadataModalBtn?.addEventListener('click', () => {
+  editMetadataModal.style.display = 'none';
+});
+
+saveMetadataModalBtn?.addEventListener('click', async () => {
+  if (!currentSong || !currentSong.song_id) return;
+
+  const newTitle = editMetaTitle.value.trim() || currentSong.filename || 'Untitled';
+  const newArtist = editMetaArtist.value.trim() || 'Unknown Artist';
+  const newAlbum = editMetaAlbum.value.trim();
+
+  saveMetadataModalBtn.disabled = true;
+  saveMetadataModalBtn.innerHTML = '<span>⏳</span> <span>Saving...</span>';
+
+  try {
+    const res = await fetch(`/api/songs/${currentSong.song_id}/update_metadata`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: newTitle, artist: newArtist, album: newAlbum })
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || err.error || 'Failed to update metadata');
+    }
+
+    const updated = await res.json();
+    currentSong.metadata = updated.metadata || {};
+    if (!currentSong.metadata.title) currentSong.metadata.title = newTitle;
+    if (!currentSong.metadata.artist) currentSong.metadata.artist = newArtist;
+    if (newAlbum) currentSong.metadata.album = newAlbum;
+
+    // Update Header DOM
+    document.getElementById('meta-title').textContent = newTitle;
+    document.getElementById('meta-artist').textContent = newArtist;
+    const albumEl = document.getElementById('meta-album');
+    const dotEl = document.getElementById('meta-album-dot');
+    if (newAlbum) {
+      albumEl.textContent = newAlbum;
+      albumEl.style.display = 'inline';
+      if (dotEl) dotEl.style.display = 'inline';
+    } else {
+      albumEl.style.display = 'none';
+      if (dotEl) dotEl.style.display = 'none';
+    }
+
+    // Update Library Songs list
+    const libItem = librarySongs.find(s => s.song_id === currentSong.song_id);
+    if (libItem) {
+      libItem.title = newTitle;
+      libItem.artist = newArtist;
+      libItem.album = newAlbum;
+      renderLibraryList();
+    }
+
+    const saveInd = document.getElementById('save-indicator');
+    if (saveInd) {
+      saveInd.textContent = "✓ Song info updated";
+      saveInd.className = "save-indicator saved";
+    }
+
+    editMetadataModal.style.display = 'none';
+  } catch (err) {
+    console.error('Metadata update error:', err);
+    editMetaStatus.style.display = 'block';
+    editMetaStatus.style.background = 'rgba(239, 68, 68, 0.15)';
+    editMetaStatus.style.color = '#fca5a5';
+    editMetaStatus.textContent = '⚠ ' + err.message;
+  } finally {
+    saveMetadataModalBtn.disabled = false;
+    saveMetadataModalBtn.innerHTML = '<span>💾</span> <span>Save Information</span>';
+  }
+});
+
+// --- Lyrics Search & Sync / Manual Editor ---
+function updateLyricsLineCount() {
+  if (!searchLyricTextarea || !searchLyricLineCount) return;
+  const val = searchLyricTextarea.value.trim();
+  if (!val) {
+    searchLyricLineCount.textContent = '0 lines';
+    return;
+  }
+  const lines = val.split('\n').filter(l => l.trim().length > 0);
+  searchLyricLineCount.textContent = `${lines.length} lines`;
+}
+
+searchLyricTextarea?.addEventListener('input', updateLyricsLineCount);
+
+// Open Search & Edit Lyrics Modal
 btnFetchSyncedlyrics.addEventListener('click', () => {
   if (!currentSong || !currentSong.song_id) return;
   const meta = currentSong.metadata || {};
@@ -2324,7 +2507,12 @@ btnFetchSyncedlyrics.addEventListener('click', () => {
   searchLyricArtist.value = (meta.artist && meta.artist !== 'Unknown Artist') ? meta.artist : '';
   searchLyricQuery.value = '';
   searchLyricStatus.style.display = 'none';
-  searchLyricPreview.style.display = 'none';
+
+  // Pre-fill existing lyrics if any
+  const existingLyrics = currentSong.lrc_lyrics || currentSong.full_transcript || '';
+  searchLyricTextarea.value = existingLyrics;
+  updateLyricsLineCount();
+
   lyricsSearchModal.style.display = 'flex';
   searchLyricTitle.focus();
 });
@@ -2337,7 +2525,7 @@ cancelSearchModalBtn?.addEventListener('click', () => {
   lyricsSearchModal.style.display = 'none';
 });
 
-// Run Manual Synced Lyrics Search
+// Search Online (without auto-closing or mutating until user clicks Apply)
 submitSearchLyricsBtn?.addEventListener('click', async () => {
   if (!currentSong || !currentSong.song_id) return;
 
@@ -2352,16 +2540,9 @@ submitSearchLyricsBtn?.addEventListener('click', async () => {
   searchLyricStatus.style.background = 'rgba(59, 130, 246, 0.15)';
   searchLyricStatus.style.color = '#93c5fd';
   searchLyricStatus.textContent = '⏳ Querying LRCLIB, NetEase, Musixmatch...';
-  searchLyricPreview.style.display = 'none';
-
-  const saveInd = document.getElementById('save-indicator');
-  if (saveInd) {
-    saveInd.textContent = "⏳ Searching lyrics...";
-    saveInd.className = "save-indicator saving";
-  }
 
   try {
-    const res = await fetch(`/api/songs/${currentSong.song_id}/fetch_syncedlyrics`, {
+    const res = await fetch(`/api/songs/${currentSong.song_id}/search_lyrics`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title, artist, query })
@@ -2369,7 +2550,65 @@ submitSearchLyricsBtn?.addEventListener('click', async () => {
 
     if (!res.ok) {
       const err = await res.json();
-      throw new Error(err.detail || err.error || 'Failed to fetch synced lyrics');
+      throw new Error(err.detail || err.error || 'Failed to find lyrics');
+    }
+
+    const resData = await res.json();
+    searchLyricTextarea.value = resData.lyrics || '';
+    updateLyricsLineCount();
+
+    searchLyricStatus.style.background = 'rgba(16, 185, 129, 0.15)';
+    searchLyricStatus.style.color = '#6ee7b7';
+    searchLyricStatus.innerHTML = `✓ Found <strong>${resData.total_lines}</strong> synced lines! You can review or edit below, then click <strong>"Apply & Sync to Music"</strong>.`;
+  } catch (err) {
+    console.error('Fetch synced lyrics failed:', err);
+    searchLyricStatus.style.background = 'rgba(239, 68, 68, 0.15)';
+    searchLyricStatus.style.color = '#fca5a5';
+    searchLyricStatus.textContent = '⚠ ' + err.message;
+  } finally {
+    submitSearchLyricsBtn.disabled = false;
+    searchSubmitIcon.textContent = '🔍';
+    searchSubmitText.textContent = 'Search Online';
+  }
+});
+
+// Apply & Sync to Music (from textarea: synced LRC or manual demo lyrics)
+applySearchLyricsBtn?.addEventListener('click', async () => {
+  if (!currentSong || !currentSong.song_id) return;
+
+  const text = searchLyricTextarea.value.trim();
+  if (!text) {
+    searchLyricStatus.style.display = 'block';
+    searchLyricStatus.style.background = 'rgba(245, 158, 11, 0.15)';
+    searchLyricStatus.style.color = '#fcd34d';
+    searchLyricStatus.textContent = '⚠ Please search online or enter lyrics in the box before applying.';
+    return;
+  }
+
+  applySearchLyricsBtn.disabled = true;
+  applyLyricsIcon.textContent = '⏳';
+  applyLyricsText.textContent = 'Syncing...';
+  searchLyricStatus.style.display = 'block';
+  searchLyricStatus.style.background = 'rgba(59, 130, 246, 0.15)';
+  searchLyricStatus.style.color = '#93c5fd';
+  searchLyricStatus.textContent = '⏳ Slotting lyrics into musical bars...';
+
+  const saveInd = document.getElementById('save-indicator');
+  if (saveInd) {
+    saveInd.textContent = "⏳ Syncing lyrics...";
+    saveInd.className = "save-indicator saving";
+  }
+
+  try {
+    const res = await fetch(`/api/songs/${currentSong.song_id}/apply_lyrics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lyrics: text, source: 'editor' })
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || err.error || 'Failed to apply lyrics');
     }
 
     const resData = await res.json();
@@ -2383,32 +2622,25 @@ submitSearchLyricsBtn?.addEventListener('click', async () => {
     renderInteractiveChart();
     updateTextOutputs();
 
-    const srcName = updatedSong.lyrics_source === 'metadata' ? 'File Metadata' : 'SyncedLyrics';
     if (saveInd) {
-      saveInd.textContent = `✓ Lyrics synced (${srcName})`;
+      saveInd.textContent = `✓ Lyrics synced (${resData.total_bars_with_lyrics || 0} bars)`;
       saveInd.className = "save-indicator saved";
     }
     const saveStat = document.getElementById('save-status');
     if (saveStat) {
-      saveStat.textContent = `✓ Lyrics aligned from ${srcName}`;
+      saveStat.textContent = `✓ Lyrics synced across ${resData.total_bars_with_lyrics || 0} bars`;
     }
 
-    searchLyricStatus.style.background = 'rgba(16, 185, 129, 0.15)';
-    searchLyricStatus.style.color = '#6ee7b7';
-    searchLyricStatus.innerHTML = `✓ Found ${resData.total_lines || ''} synced lines from ${srcName}! Applied to chart.`;
-
-    if (resData.preview) {
-      searchLyricPreview.textContent = resData.preview;
-      searchLyricPreview.style.display = 'block';
+    // Update library item badge if needed
+    const libItem = librarySongs.find(s => s.song_id === currentSong.song_id);
+    if (libItem) {
+      libItem.has_lyrics = true;
+      renderLibraryList();
     }
 
-    // Auto-close modal after brief preview
-    setTimeout(() => {
-      lyricsSearchModal.style.display = 'none';
-    }, 1800);
-
+    lyricsSearchModal.style.display = 'none';
   } catch (err) {
-    console.error('Fetch synced lyrics failed:', err);
+    console.error('Apply lyrics failed:', err);
     searchLyricStatus.style.background = 'rgba(239, 68, 68, 0.15)';
     searchLyricStatus.style.color = '#fca5a5';
     searchLyricStatus.textContent = '⚠ ' + err.message;
@@ -2417,9 +2649,9 @@ submitSearchLyricsBtn?.addEventListener('click', async () => {
       saveInd.className = "save-indicator saving";
     }
   } finally {
-    submitSearchLyricsBtn.disabled = false;
-    searchSubmitIcon.textContent = '🔍';
-    searchSubmitText.textContent = 'Search & Sync';
+    applySearchLyricsBtn.disabled = false;
+    applyLyricsIcon.textContent = '💾';
+    applyLyricsText.textContent = 'Apply & Sync to Music';
   }
 });
 

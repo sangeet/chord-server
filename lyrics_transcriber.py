@@ -82,8 +82,45 @@ def sanitize_lyrics_text(text):
     cleaned = re.sub(r'\n{3,}', '\n\n', cleaned).strip()
     return cleaned
 
+DEVA_MAP = {
+    'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ऋ': 'ri',
+    'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'अं': 'am', 'अः': 'ah',
+    'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'ng',
+    'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'ny',
+    'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n',
+    'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+    'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm',
+    'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h',
+    'ा': 'a', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'ृ': 'ri',
+    'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ं': 'm', 'ँ': 'm', '्': '',
+    'क़': 'q', 'ख़': 'kh', 'ग़': 'gh', 'ज़': 'z', 'ड़': 'd', 'ढ़': 'dh', 'फ़': 'f'
+}
+
+def devanagari_to_latin(text):
+    """Transliterate Devanagari script to Latin phonemes for CTC tokenization."""
+    res = []
+    consonants = set('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहक़ख़ग़ज़ड़ढ़फ़')
+    matras = set('ािीुूृेैोौ्ंँ')
+    chars = list(text)
+    for i, c in enumerate(chars):
+        if c in DEVA_MAP:
+            mapped = DEVA_MAP[c]
+            res.append(mapped)
+            if c in consonants:
+                if i + 1 < len(chars):
+                    next_c = chars[i+1]
+                    if next_c not in matras and next_c != '्':
+                        res.append('a')
+                else:
+                    res.append('a')
+        else:
+            res.append(c)
+    return ''.join(res)
+
 def clean_word_for_tokenizer(w):
-    """Removes punctuation for character-level CTC tokenization."""
+    """Removes punctuation for character-level CTC tokenization, romanizing Devanagari if present."""
+    if any(ord(c) >= 0x0900 and ord(c) <= 0x097F for c in w):
+        w = devanagari_to_latin(w)
     return re.sub(r"[^a-zA-Z']", "", w).lower()
 
 def count_syllables(word):
@@ -197,6 +234,12 @@ def slot_words_into_bars(aligned_words, bars, default_snap_window=0.35):
        an unchorded turnaround/rest bar, hold it in the preceding chord bar.
     """
     if not bars or not aligned_words:
+        return bars
+
+    # If alignment found almost nothing (< 4 words) but bars already contain lyrics, preserve existing
+    existing_lyrics_count = sum(1 for b in bars if b.get('lyrics'))
+    if len(aligned_words) < 4 and existing_lyrics_count >= 4:
+        print(f"⚠️ MMS_FA aligned only {len(aligned_words)} words; keeping {existing_lyrics_count} existing bars with lyrics.")
         return bars
 
     bar_words = {b['index']: [] for b in bars}

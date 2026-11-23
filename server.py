@@ -104,6 +104,24 @@ async def update_song_endpoint(song_id: str, payload: dict = Body(...)):
         raise HTTPException(status_code=404, detail="Song not found")
     return JSONResponse(updated)
 
+@app.post("/api/songs/{song_id}/update_metadata")
+async def update_metadata_endpoint(song_id: str, payload: dict = Body(...)):
+    """Update title, artist, album metadata for a song."""
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found")
+
+    meta = song_data.get("metadata", {})
+    if "title" in payload and payload["title"] is not None:
+        meta["title"] = str(payload["title"]).strip()
+    if "artist" in payload and payload["artist"] is not None:
+        meta["artist"] = str(payload["artist"]).strip()
+    if "album" in payload and payload["album"] is not None:
+        meta["album"] = str(payload["album"]).strip()
+
+    updated = lm.update_song_data(song_id, {"metadata": meta})
+    return JSONResponse(updated or song_data)
+
 @app.post("/api/songs/{song_id}/favorite")
 async def toggle_favorite_endpoint(song_id: str):
     """Toggle favorite status for a song."""
@@ -302,10 +320,14 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
                 bars=song_data["bars"],
                 lyrics_text=lrc_text
             )
-            bars = res_neural["bars"]
-            full_transcript = res_neural["full_transcript"] or full_transcript
-            is_neural = True
-            print("✅ Auto acoustic forced alignment complete (MMS AI)")
+            min_expected_words = max(5, int(len(full_transcript.splitlines()) * 0.4))
+            if res_neural.get("words_count", 0) >= min_expected_words:
+                bars = res_neural["bars"]
+                full_transcript = res_neural["full_transcript"] or full_transcript
+                is_neural = True
+                print(f"✅ Auto acoustic forced alignment complete ({res_neural.get('words_count')} words)")
+            else:
+                print(f"⚠️ MMS_FA aligned {res_neural.get('words_count', 0)} words (< min {min_expected_words}). Preserving robust LRC-timed bars.")
         except Exception as e:
             print(f"⚠️ Neural alignment fallback to standard LRC: {e}")
 
@@ -328,6 +350,132 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
         "query": query,
         "preview": sample_preview,
         "total_lines": len(preview_lines),
+        "source": source
+    })
+
+@app.post("/api/songs/{song_id}/search_lyrics")
+async def search_lyrics_endpoint(song_id: str, payload: dict = Body(default={})):
+    """
+    Search online synced lyrics databases (LRCLIB, NetEase, Musixmatch) without applying immediately.
+    Populates the lyrics editor in the UI so user can review, edit, or sync manually.
+    """
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found")
+
+    import syncedlyrics
+
+    meta = song_data.get("metadata", {})
+    query = payload.get("query", "").strip()
+    title = payload.get("title", "").strip()
+    artist = payload.get("artist", "").strip()
+
+    if not query:
+        if title and artist:
+            query = f"{artist} - {title}"
+        elif title:
+            query = title
+        elif meta.get("artist") and meta.get("title") and meta["artist"] != "Unknown Artist":
+            query = f"{meta['artist']} - {meta['title']}"
+        elif meta.get("title") and meta["title"] != "--":
+            query = meta["title"]
+        else:
+            query = os.path.splitext(song_data.get("filename", ""))[0]
+
+    print(f"🌐 Querying online lyrics databases for '{query}'...")
+    try:
+        lrc_text = syncedlyrics.search(query, synced_only=True)
+        if not lrc_text:
+            lrc_text = syncedlyrics.search(query, synced_only=False)
+    except Exception as e:
+        print(f"Lyrics search error for '{query}': {e}")
+        raise HTTPException(status_code=500, detail=f"Lyrics search failed: {e}")
+
+    if not lrc_text:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No lyrics found for '{query}'. Try varying the title or artist spelling."
+        )
+
+    preview_lines = [l.strip() for l in lrc_text.splitlines() if l.strip() and not l.startswith(('[ar:', '[ti:', '[al:', '[by:', '[length:'))]
+    return JSONResponse({
+        "query": query,
+        "lyrics": lrc_text,
+        "preview": "\n".join(preview_lines[:6]),
+        "total_lines": len(preview_lines),
+        "source": "syncedlyrics_api"
+    })
+
+@app.post("/api/songs/{song_id}/apply_lyrics")
+async def apply_lyrics_endpoint(song_id: str, payload: dict = Body(...)):
+    """
+    Apply lyrics (from user edits, manual demo lyrics, or online search) directly into musical bars.
+    Supports timestamped LRC format as well as plain text.
+    """
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found")
+
+    lyrics_text = payload.get("lyrics", "").strip()
+    source = payload.get("source", "manual")
+    run_neural = payload.get("run_neural", False)
+
+    if not lyrics_text:
+        raise HTTPException(status_code=400, detail="Lyrics text cannot be empty")
+
+    import lyrics_transcriber
+    audio_path, _ = lm.get_streamable_audio_path(song_id)
+
+    has_timestamps = "[" in lyrics_text and "]" in lyrics_text
+    is_neural = False
+
+    if has_timestamps:
+        bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(song_data["bars"], lyrics_text)
+        if run_neural and audio_path and os.path.exists(audio_path):
+            try:
+                res_neural = lyrics_transcriber.neural_align_lyrics_to_bars(
+                    audio_path=audio_path,
+                    bars=song_data["bars"],
+                    lyrics_text=lyrics_text
+                )
+                min_expected_words = max(5, int(len(full_transcript.splitlines()) * 0.4))
+                if res_neural.get("words_count", 0) >= min_expected_words:
+                    bars = res_neural["bars"]
+                    full_transcript = res_neural["full_transcript"] or full_transcript
+                    is_neural = True
+            except Exception as e:
+                print(f"Neural alignment fallback: {e}")
+    else:
+        # Plain text without timestamps
+        if audio_path and os.path.exists(audio_path):
+            try:
+                res_neural = lyrics_transcriber.neural_align_lyrics_to_bars(
+                    audio_path=audio_path,
+                    bars=song_data["bars"],
+                    lyrics_text=lyrics_text
+                )
+                bars = res_neural["bars"]
+                full_transcript = res_neural["full_transcript"]
+                is_neural = True
+            except Exception as e:
+                print(f"Neural alignment failed, falling back to basic distribution: {e}")
+                bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(song_data["bars"], lyrics_text)
+        else:
+            bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(song_data["bars"], lyrics_text)
+
+    updated = lm.update_song_data(song_id, {
+        "bars": bars,
+        "lrc_lyrics": lyrics_text,
+        "full_transcript": full_transcript,
+        "lyrics_source": source,
+        "lyrics_aligned": True,
+        "lyrics_neural_aligned": is_neural
+    })
+
+    bars_with_lyrics = len([b for b in bars if b.get("lyrics")])
+    return JSONResponse({
+        "song": updated or song_data,
+        "total_bars_with_lyrics": bars_with_lyrics,
         "source": source
     })
 
