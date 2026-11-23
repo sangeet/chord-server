@@ -429,6 +429,7 @@ def list_library_songs():
                     data = json.load(f)
                     meta = data.get("metadata", {})
                     has_lyrics = bool(data.get("lrc_lyrics") or meta.get("has_embedded_lyrics") or data.get("lyrics_aligned"))
+                    is_yt = bool(meta.get("youtube_url") or meta.get("youtube_id") or meta.get("album") == "YouTube" or "youtube" in meta.get("format", "").lower() or data.get("is_youtube", False))
                     songs.append({
                         "song_id": data.get("song_id", fname[:-5]),
                         "filename": data.get("filename", ""),
@@ -447,7 +448,8 @@ def list_library_songs():
                         "updated_at": data.get("updated_at") or data.get("created_at", ""),
                         "is_favorite": bool(data.get("is_favorite", False)),
                         "is_instrumental": bool(data.get("is_instrumental", False) or meta.get("is_instrumental", False)),
-                        "has_lyrics": has_lyrics
+                        "has_lyrics": has_lyrics,
+                        "is_youtube": is_yt
                     })
             except Exception as e:
                 print(f"Error loading {fname}: {e}")
@@ -455,3 +457,32 @@ def list_library_songs():
     # Sort descending by updated_at
     songs.sort(key=lambda s: s["updated_at"], reverse=True)
     return songs
+
+PROTECTED_SONG_IDS = {"637b804c4962f919", "9abeda752646e588"}
+
+def delete_song(song_id):
+    """
+    Permanently delete a song JSON and associated audio files from disk.
+    Protected handcrafted songs are strictly blocked from deletion.
+    """
+    if song_id in PROTECTED_SONG_IDS:
+        raise ValueError(f"Song {song_id} is a protected handcrafted arrangement and cannot be deleted.")
+
+    json_path = os.path.join(SONGS_DIR, f"{song_id}.json")
+    deleted = False
+
+    if os.path.exists(json_path):
+        os.remove(json_path)
+        deleted = True
+
+    # Also clean up audio file in AUDIO_DIR
+    if os.path.exists(AUDIO_DIR):
+        for f in os.listdir(AUDIO_DIR):
+            if f.startswith(song_id):
+                try:
+                    os.remove(os.path.join(AUDIO_DIR, f))
+                except Exception as e:
+                    print(f"Error removing audio file {f}: {e}")
+
+    return deleted
+

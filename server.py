@@ -130,6 +130,20 @@ async def toggle_favorite_endpoint(song_id: str):
         raise HTTPException(status_code=404, detail="Song not found")
     return JSONResponse({"song_id": song_id, "is_favorite": new_fav})
 
+@app.delete("/api/songs/{song_id}")
+async def delete_song_endpoint(song_id: str):
+    """Permanently delete a song and its audio from disk."""
+    try:
+        deleted = lm.delete_song(song_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Song not found")
+        return JSONResponse({"success": True, "song_id": song_id, "message": "Song deleted from library"})
+    except ValueError as ve:
+        raise HTTPException(status_code=403, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 def clean_youtube_title(raw_title, uploader=""):
     """Extracts clean artist and title from YouTube video title and channel."""
     import re

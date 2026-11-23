@@ -972,6 +972,7 @@
       <div class="filter-tabs" id="library-filter-tabs">
         <button class="filter-tab active" data-filter="favorites" id="tab-favorites">⭐ Favorites (<span id="fav-count">0</span>)</button>
         <button class="filter-tab" data-filter="all" id="tab-all">All (<span id="all-count">0</span>)</button>
+        <button class="filter-tab" data-filter="youtube" id="tab-youtube">▶️ YouTube (<span id="yt-count">0</span>)</button>
         <button class="filter-tab" data-filter="lyrics" id="tab-lyrics">🎵 Lyrics (<span id="lyrics-count">0</span>)</button>
         <button class="filter-tab" data-filter="nonlyrics" id="tab-nonlyrics">Non Lyrics (<span id="nonlyrics-count">0</span>)</button>
       </div>
@@ -1048,6 +1049,9 @@
               </button>
               <button class="btn btn-secondary" id="btn-open-align-modal" title="Paste lyrics and auto-align timestamps to chords" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.12); color: #6ee7b7;">
                 <span>📝</span> <span>Paste & Align</span>
+              </button>
+              <button class="btn btn-secondary" id="btn-delete-song" title="Delete Song from Library" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.12); color: #fca5a5;">
+                <span>🗑️</span> <span>Delete</span>
               </button>
             </div>
           </div>
@@ -1268,6 +1272,22 @@ e.g.
         </div>
 
         <div id="search-lyric-status" style="display: none; padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 0.85rem;"></div>
+
+        <!-- Timing Offset & Snap to Playhead Toolbar (Solves YouTube intro delays) -->
+        <div style="display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(0,0,0,0.3); border: 1px solid var(--card-border); border-radius: 6px; padding: 0.45rem 0.75rem;">
+          <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">
+            <span>⏱️ Intro / Timing Offset:</span>
+          </div>
+          <div style="display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary" id="shift-lyrics-minus-2" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">-2s</button>
+            <button type="button" class="btn btn-secondary" id="shift-lyrics-minus-half" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">-0.5s</button>
+            <button type="button" class="btn btn-secondary" id="shift-lyrics-plus-half" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">+0.5s</button>
+            <button type="button" class="btn btn-secondary" id="shift-lyrics-plus-2" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">+2s</button>
+            <button type="button" class="btn btn-secondary" id="btn-snap-playhead" style="font-size: 0.75rem; padding: 0.25rem 0.65rem; background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; font-weight: 600;" title="Shift all timestamps so line 1 starts at the current audio playback position">
+              🎯 Snap 1st Line to Playhead
+            </button>
+          </div>
+        </div>
 
         <!-- Lyrics Textarea: user can inspect fetched lyrics, edit them, or paste manual lyrics directly -->
         <div>
@@ -1553,17 +1573,20 @@ let currentFilter = 'favorites'; // DEFAULT VIEW IS FAVORITES!
 function updateFilterCounts() {
   const favs = librarySongs.filter(s => s.is_favorite).length;
   const all = librarySongs.length;
+  const yt = librarySongs.filter(s => s.is_youtube).length;
   const lyrics = librarySongs.filter(s => s.has_lyrics).length;
   const nonLyrics = librarySongs.filter(s => !s.has_lyrics).length;
 
   const favCountEl = document.getElementById('fav-count');
   const allCountEl = document.getElementById('all-count');
+  const ytCountEl = document.getElementById('yt-count');
   const lyricsCountEl = document.getElementById('lyrics-count');
   const nonlyricsCountEl = document.getElementById('nonlyrics-count');
   const libStatusEl = document.getElementById('lib-status');
 
   if (favCountEl) favCountEl.textContent = favs;
   if (allCountEl) allCountEl.textContent = all;
+  if (ytCountEl) ytCountEl.textContent = yt;
   if (lyricsCountEl) lyricsCountEl.textContent = lyrics;
   if (nonlyricsCountEl) nonlyricsCountEl.textContent = nonLyrics;
   if (libStatusEl) libStatusEl.textContent = `${all} songs on disk`;
@@ -1601,6 +1624,8 @@ function applyLibraryFilters() {
   // Filter tab (favorites is default!)
   if (currentFilter === 'favorites') {
     filtered = filtered.filter(s => s.is_favorite);
+  } else if (currentFilter === 'youtube') {
+    filtered = filtered.filter(s => s.is_youtube);
   } else if (currentFilter === 'lyrics') {
     filtered = filtered.filter(s => s.has_lyrics);
   } else if (currentFilter === 'nonlyrics') {
@@ -1630,6 +1655,13 @@ function renderSongList(songs) {
           No favorite songs pinned yet.<br>
           Click <b>☆</b> on any song or switch to <b>All</b> to pick songs!
         </div>`;
+    } else if (currentFilter === 'youtube') {
+      songListEl.innerHTML = `
+        <div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 2.5rem 1rem; line-height: 1.5;">
+          <div style="font-size: 1.6rem; margin-bottom: 0.5rem;">▶️</div>
+          No YouTube songs in library yet.<br>
+          Paste a YouTube URL above to import any song!
+        </div>`;
     } else {
       songListEl.innerHTML = '<div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 2rem 0;">No matching songs found.</div>';
     }
@@ -1644,15 +1676,21 @@ function renderSongList(songs) {
     item.innerHTML = `
       <div class="song-item-header">
         <div class="song-item-title" title="${escapeHtml(s.title || s.filename)}">${escapeHtml(s.title || s.filename)}</div>
-        <button class="star-btn ${s.is_favorite ? 'favorited' : ''}" data-song-id="${s.song_id}" title="${s.is_favorite ? 'Remove Favorite' : 'Mark as Favorite'}">
-          ${s.is_favorite ? '★' : '☆'}
-        </button>
+        <div style="display: flex; gap: 0.25rem; align-items: center;">
+          <button class="star-btn ${s.is_favorite ? 'favorited' : ''}" data-song-id="${s.song_id}" title="${s.is_favorite ? 'Remove Favorite' : 'Mark as Favorite'}">
+            ${s.is_favorite ? '★' : '☆'}
+          </button>
+          <button class="delete-song-btn" data-song-id="${s.song_id}" title="Delete Song from Library" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 2px 4px; font-size: 0.82rem; border-radius: 4px; opacity: 0.5; transition: all 0.15s;">
+            🗑️
+          </button>
+        </div>
       </div>
       <div class="song-item-artist">${escapeHtml(s.artist || 'Unknown Artist')}${s.album ? ' • ' + escapeHtml(s.album) : ''}</div>
       <div class="song-item-meta">
         <div style="display: flex; gap: 0.35rem; align-items: center;">
           <span class="badge-mini key-badge">${s.key || '--'}</span>
           <span class="badge-mini">${s.bpm ? s.bpm + ' BPM' : '--'}</span>
+          ${s.is_youtube ? '<span class="badge-mini" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4);">▶ YT</span>' : ''}
           ${s.has_lyrics ? '<span class="badge-mini lyric-badge">🎵 LRC</span>' : ''}
         </div>
         <span style="color: var(--text-muted);">${formatTime(s.duration)}</span>
@@ -1663,6 +1701,12 @@ function renderSongList(songs) {
     starBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
       await toggleSongFavorite(s.song_id);
+    });
+
+    const delBtn = item.querySelector('.delete-song-btn');
+    delBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      deleteSong(s.song_id, s.title || s.filename);
     });
 
     item.addEventListener('click', () => {
@@ -2653,6 +2697,136 @@ applySearchLyricsBtn?.addEventListener('click', async () => {
     applyLyricsIcon.textContent = '💾';
     applyLyricsText.textContent = 'Apply & Sync to Music';
   }
+});
+
+// --- Timing Nudge & Snap to Playhead ---
+function shiftLyricsTiming(seconds) {
+  if (!searchLyricTextarea) return;
+  const text = searchLyricTextarea.value;
+  if (!text) return;
+
+  const lrcRegex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+  let matchesCount = 0;
+
+  const shifted = text.replace(lrcRegex, (match, minStr, secStr, fracStr) => {
+    matchesCount++;
+    const m = parseInt(minStr, 10);
+    const s = parseInt(secStr, 10);
+    const ms = fracStr ? parseFloat('0.' + fracStr) : 0;
+    let totalSec = m * 60 + s + ms + seconds;
+    if (totalSec < 0) totalSec = 0;
+
+    const newM = Math.floor(totalSec / 60);
+    const remSec = totalSec - newM * 60;
+    const newS = Math.floor(remSec);
+    const newFrac = Math.round((remSec - newS) * 100);
+
+    const padM = String(newM).padStart(2, '0');
+    const padS = String(newS).padStart(2, '0');
+    const padFrac = String(newFrac).padStart(2, '0');
+
+    return `[${padM}:${padS}.${padFrac}]`;
+  });
+
+  if (matchesCount === 0) {
+    searchLyricStatus.style.display = 'block';
+    searchLyricStatus.style.background = 'rgba(245, 158, 11, 0.15)';
+    searchLyricStatus.style.color = '#fcd34d';
+    searchLyricStatus.textContent = 'ℹ Timing shift applies to timestamped [mm:ss.xx] lines.';
+    return;
+  }
+
+  searchLyricTextarea.value = shifted;
+  searchLyricStatus.style.display = 'block';
+  searchLyricStatus.style.background = 'rgba(59, 130, 246, 0.15)';
+  searchLyricStatus.style.color = '#93c5fd';
+  const sign = seconds > 0 ? `+${seconds.toFixed(2)}s` : `${seconds.toFixed(2)}s`;
+  searchLyricStatus.textContent = `⏱️ Shifted ${matchesCount} timestamps by ${sign}. Click "Apply & Sync to Music" to update the chart.`;
+}
+
+document.getElementById('shift-lyrics-minus-2')?.addEventListener('click', () => shiftLyricsTiming(-2.0));
+document.getElementById('shift-lyrics-minus-half')?.addEventListener('click', () => shiftLyricsTiming(-0.5));
+document.getElementById('shift-lyrics-plus-half')?.addEventListener('click', () => shiftLyricsTiming(0.5));
+document.getElementById('shift-lyrics-plus-2')?.addEventListener('click', () => shiftLyricsTiming(2.0));
+
+document.getElementById('btn-snap-playhead')?.addEventListener('click', () => {
+  if (!nativeAudio || !searchLyricTextarea) return;
+  const text = searchLyricTextarea.value;
+  if (!text) return;
+
+  const match = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/.exec(text);
+  if (!match) {
+    searchLyricStatus.style.display = 'block';
+    searchLyricStatus.style.background = 'rgba(245, 158, 11, 0.15)';
+    searchLyricStatus.style.color = '#fcd34d';
+    searchLyricStatus.textContent = 'ℹ No [mm:ss.xx] timestamp found to snap.';
+    return;
+  }
+
+  const m = parseInt(match[1], 10);
+  const s = parseInt(match[2], 10);
+  const ms = match[3] ? parseFloat('0.' + match[3]) : 0;
+  const firstTimestamp = m * 60 + s + ms;
+
+  const currentPlayTime = nativeAudio.currentTime || 0;
+  const delta = currentPlayTime - firstTimestamp;
+
+  shiftLyricsTiming(delta);
+  searchLyricStatus.innerHTML = `🎯 Snapped line 1 to playhead <strong>(${formatTime(currentPlayTime)})</strong>! All lines shifted by <strong>${delta > 0 ? '+' : ''}${delta.toFixed(2)}s</strong>. Click "Apply & Sync to Music" to update.`;
+});
+
+// --- Delete Song Functionality ---
+async function deleteSong(songId, songTitle) {
+  if (!songId) return;
+  const s = librarySongs.find(x => x.song_id === songId);
+  const name = songTitle || (s ? (s.title || s.filename) : 'this song');
+
+  if (songId === "637b804c4962f919" || songId === "9abeda752646e588") {
+    alert(`"${name}" is a protected handcrafted arrangement and cannot be deleted.`);
+    return;
+  }
+
+  const ok = confirm(`Permanently delete "${name}" from your library?\n\nThis will remove the chord analysis and audio file from disk.`);
+  if (!ok) return;
+
+  try {
+    const res = await fetch(`/api/songs/${songId}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || 'Delete failed');
+    }
+
+    // Remove from in-memory array
+    librarySongs = librarySongs.filter(x => x.song_id !== songId);
+    updateFilterCounts();
+    applyLibraryFilters();
+
+    // If currently open song was deleted:
+    if (currentSong && currentSong.song_id === songId) {
+      if (librarySongs.length > 0) {
+        loadCachedSongById(librarySongs[0].song_id);
+      } else {
+        playerSection.style.display = 'none';
+        currentSong = null;
+      }
+    }
+
+    const saveInd = document.getElementById('save-indicator');
+    if (saveInd) {
+      saveInd.textContent = "✓ Song deleted";
+      saveInd.className = "save-indicator saved";
+      setTimeout(() => {
+        saveInd.textContent = "✓ Saved to disk";
+      }, 3000);
+    }
+  } catch (err) {
+    alert(`Failed to delete song: ${err.message}`);
+  }
+}
+
+document.getElementById('btn-delete-song')?.addEventListener('click', () => {
+  if (!currentSong || !currentSong.song_id) return;
+  deleteSong(currentSong.song_id, currentSong.metadata?.title || currentSong.filename);
 });
 
 // Neural Acoustic Alignment with MMS_FA
