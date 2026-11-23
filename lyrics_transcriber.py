@@ -38,6 +38,143 @@ def load_audio_mono_16k(path):
         return np.concatenate(frames)
     raise ValueError("No audio frames decoded")
 
+def parse_lrc_lines(lrc_text):
+    """
+    Parses LRC timestamped lyrics into a list of {'time': seconds, 'text': line}.
+    Supports formats like [mm:ss.xx] or [mm:ss.xxx] or [mm:ss].
+    """
+    if not lrc_text:
+        return []
+    entries = []
+    pattern = re.compile(r'\[(\d+):(\d+(?:\.\d+)?)\](.*)')
+    for line in lrc_text.splitlines():
+        line = line.strip()
+        m = pattern.match(line)
+        if m:
+            mins = int(m.group(1))
+            secs = float(m.group(2))
+            timestamp = mins * 60.0 + secs
+            text = m.group(3).strip()
+            # Ignore filler markers like '...' or metadata headers
+            if text and text != '...' and not text.startswith('id:') and not text.startswith('ar:') and not text.startswith('ti:'):
+                entries.append({'time': timestamp, 'text': text})
+    return sorted(entries, key=lambda x: x['time'])
+
+def count_syllables(word):
+    """Estimate syllable count of an English or romanized word."""
+    w = re.sub(r'[^a-zA-Z]', '', word).lower()
+    if not w:
+        return 1
+    # Count vowel groups
+    count = len(re.findall(r'[aeiouy]+', w))
+    # Adjust for silent 'e' at word ends (e.g. 'clouds', 'wrapped', 'like')
+    if w.endswith('e') and len(w) > 2 and not w.endswith('le'):
+        count = max(1, count - 1)
+    return max(1, count)
+
+def align_lrc_to_bars(bars, lrc_text):
+    """
+    Intelligently aligns LRC timestamped lyrics into musical bars.
+    When a lyric phrase spans across multiple bars / chord transitions, words are
+    distributed proportionally according to measure duration, beat fractions,
+    and syllable weights, preventing the 'dump all words in one bar' problem.
+    """
+    entries = parse_lrc_lines(lrc_text)
+    if not entries or not bars:
+        return bars, ""
+
+    # Clear existing lyrics
+    for b in bars:
+        b['lyrics'] = ''
+
+    plain_lines = []
+    for i, cur in enumerate(entries):
+        t_start = cur['time']
+        raw_text = cur['text']
+        plain_lines.append(raw_text)
+        words = raw_text.split()
+        if not words:
+            continue
+
+        # 1. Determine singing phrase end time
+        if i + 1 < len(entries):
+            gap = entries[i + 1]['time'] - t_start
+            # Normal singing line cadence (gap <= 7.5s)
+            if gap <= 7.5:
+                t_end = entries[i + 1]['time']
+            else:
+                # Long gap (instrumental solo or interlude): estimate singing duration from word count
+                t_end = t_start + min(gap, max(2.5, len(words) * 0.45))
+        else:
+            t_end = t_start + max(2.5, len(words) * 0.45)
+
+        # 2. Find overlapping bars
+        # Handle vocal lead-in / pickup note (anacrusis): if phrase starts within 0.45s before a bar,
+        # snap effective start to that bar's downbeat so words aren't pushed into preceding intro bar.
+        cand_bars = []
+        for b in bars:
+            b_s = b['start']
+            b_e = b['end']
+            b_dur = b_e - b_s
+
+            eff_start = b_s if (0 <= b_s - t_start <= 0.45) else t_start
+            overlap = min(b_e, t_end) - max(b_s, eff_start)
+
+            # Significant overlap threshold (at least 30% of the bar or > 0.4s)
+            if overlap >= 0.30 * b_dur or overlap >= 0.4:
+                cand_bars.append((b, overlap))
+
+        # Fallback to closest single bar if no significant overlap
+        if not cand_bars:
+            closest_bar = min(bars, key=lambda b: abs((b['start'] + b['end']) / 2.0 - t_start))
+            cand_bars = [(closest_bar, 1.0)]
+
+        # 3. Distribute words across overlapping bars
+        if len(cand_bars) == 1:
+            b = cand_bars[0][0]
+            if b.get('lyrics'):
+                b['lyrics'] += " " + raw_text
+            else:
+                b['lyrics'] = raw_text
+        else:
+            total_overlap = sum(ov for _, ov in cand_bars)
+            syllables = [count_syllables(w) for w in words]
+            total_sylls = sum(syllables)
+
+            w_idx = 0
+            for b_idx, (b, ov) in enumerate(cand_bars):
+                if b_idx == len(cand_bars) - 1:
+                    slice_words = words[w_idx:]
+                else:
+                    target_sylls = (ov / total_overlap) * total_sylls
+                    accum = 0
+                    split_at = w_idx
+                    while split_at < len(words) and (accum + syllables[split_at] * 0.6) <= target_sylls:
+                        accum += syllables[split_at]
+                        split_at += 1
+
+                    # Ensure at least 1 word if remaining bars allow
+                    if split_at == w_idx and w_idx < len(words) - (len(cand_bars) - 1 - b_idx):
+                        split_at = w_idx + 1
+
+                    slice_words = words[w_idx:split_at]
+                    w_idx = split_at
+
+                if slice_words:
+                    chunk = " ".join(slice_words)
+                    if b.get('lyrics'):
+                        b['lyrics'] += " " + chunk
+                    else:
+                        b['lyrics'] = chunk
+
+    # Clean up whitespace
+    for b in bars:
+        if b.get('lyrics'):
+            b['lyrics'] = b['lyrics'].strip()
+
+    full_transcript = "\n".join(plain_lines)
+    return bars, full_transcript
+
 def clean_word(word_str):
     """Clean whisper word artifacts."""
     return word_str.strip()

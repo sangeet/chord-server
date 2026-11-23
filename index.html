@@ -1000,6 +1000,9 @@
               <button class="btn btn-secondary" id="btn-fetch-syncedlyrics" title="Fetch synced lyrics online or load from audio file metadata" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(59, 130, 246, 0.4); background: rgba(59, 130, 246, 0.15); color: #93c5fd;">
                 <span id="syncedlyrics-icon">🎵</span> <span id="syncedlyrics-btn-text">Sync Lyrics</span>
               </button>
+              <button class="btn btn-secondary" id="btn-reflow-lyrics" title="Intelligently distribute lyrics across musical bars and chord changes" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(168, 85, 247, 0.4); background: rgba(168, 85, 247, 0.15); color: #d8b4fe;">
+                <span id="reflow-icon">🪄</span> <span id="reflow-btn-text">Auto-Reflow Lyrics</span>
+              </button>
               <button class="btn btn-secondary" id="btn-open-align-modal" title="Paste official lyrics and auto-align timestamps to chords" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.12); color: #6ee7b7;">
                 <span>📝</span> <span>Paste Official Lyrics & Align</span>
               </button>
@@ -1174,6 +1177,9 @@ const saveStatus = document.getElementById('save-status');
 const btnFetchSyncedlyrics = document.getElementById('btn-fetch-syncedlyrics');
 const syncedlyricsIcon = document.getElementById('syncedlyrics-icon');
 const syncedlyricsBtnText = document.getElementById('syncedlyrics-btn-text');
+const btnReflowLyrics = document.getElementById('btn-reflow-lyrics');
+const reflowIcon = document.getElementById('reflow-icon');
+const reflowBtnText = document.getElementById('reflow-btn-text');
 const btnTranscribeLyrics = document.getElementById('btn-transcribe-lyrics');
 const transcribeIcon = document.getElementById('transcribe-icon');
 const transcribeBtnText = document.getElementById('transcribe-btn-text');
@@ -2119,6 +2125,44 @@ btnFetchSyncedlyrics.addEventListener('click', async () => {
     btnFetchSyncedlyrics.disabled = false;
     syncedlyricsIcon.textContent = originalIcon;
     syncedlyricsBtnText.textContent = originalText;
+  }
+});
+
+// Auto-Reflow Lyrics Across Chords
+btnReflowLyrics?.addEventListener('click', async () => {
+  if (!currentSong || !currentSong.song_id) return;
+
+  const originalIcon = reflowIcon.textContent;
+  const originalText = reflowBtnText.textContent;
+  btnReflowLyrics.disabled = true;
+  reflowIcon.textContent = '⏳';
+  reflowBtnText.textContent = 'Reflowing...';
+
+  try {
+    const res = await fetch(`/api/songs/${currentSong.song_id}/reflow_lyrics`, {
+      method: 'POST'
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || err.error || 'Failed to reflow lyrics');
+    }
+    const updated = await res.json();
+    currentSong = updated;
+    renderInteractiveChart();
+    updateTextOutputs();
+
+    reflowIcon.textContent = '✅';
+    reflowBtnText.textContent = 'Reflowed!';
+    setTimeout(() => {
+      reflowIcon.textContent = originalIcon;
+      reflowBtnText.textContent = originalText;
+      btnReflowLyrics.disabled = false;
+    }, 1800);
+  } catch (err) {
+    alert('Reflow error: ' + err.message);
+    reflowIcon.textContent = originalIcon;
+    reflowBtnText.textContent = originalText;
+    btnReflowLyrics.disabled = false;
   }
 });
 

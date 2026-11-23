@@ -184,6 +184,36 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
 
     return JSONResponse(updated or song_data)
 
+@app.post("/api/songs/{song_id}/reflow_lyrics")
+async def reflow_lyrics_endpoint(song_id: str):
+    """
+    Intelligently re-align and distribute timestamped lyrics across musical bars,
+    preventing overcrowding and ensuring words flow smoothly with chord changes.
+    """
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found")
+
+    import lyrics_transcriber
+    lrc_text = song_data.get("lrc_lyrics")
+    if not lrc_text:
+        meta = song_data.get("metadata", {})
+        lrc_text = meta.get("embedded_lyrics")
+
+    if not lrc_text:
+        raise HTTPException(status_code=400, detail="No timestamped LRC lyrics found to reflow")
+
+    bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(song_data["bars"], lrc_text)
+
+    updated = lm.update_song_data(song_id, {
+        "bars": bars,
+        "lrc_lyrics": lrc_text,
+        "full_transcript": full_transcript or song_data.get("full_transcript", ""),
+        "lyrics_aligned": True
+    })
+
+    return JSONResponse(updated or song_data)
+
 
 @app.post("/api/songs/{song_id}/transcribe_lyrics")
 async def transcribe_lyrics_endpoint(song_id: str, payload: dict = Body(default={})):
