@@ -191,9 +191,11 @@ class ChordAnalyzer:
                         break
 
         # 5. Quantize chords into 4-beat musical measures (bars)
+        # Suppress redundant cross-bar repetitions (only display actual harmonic changes)
         bars = []
         BEATS_PER_BAR = 4
         chord_freq = {}
+        last_held_chord = None
 
         for b in range(0, len(beat_times) - 1, BEATS_PER_BAR):
             bar_start = beat_times[b]
@@ -201,16 +203,32 @@ class ChordAnalyzer:
 
             bar_duration = max(0.1, bar_end - bar_start)
             active_chords = []
+            bar_raw_sequence = []
+
             for c in raw_chords:
                 overlap_start = max(bar_start, c['start'])
                 overlap_end = min(bar_end, c['end'])
                 overlap = max(0.0, overlap_end - overlap_start)
                 # Keep chords that occupy at least 25% of the bar or > 0.4s
                 if overlap >= 0.25 * bar_duration or overlap >= 0.4:
-                    if c['chord'] and (not active_chords or active_chords[-1] != c['chord']):
-                        active_chords.append(c['chord'])
-                        chord_freq[c['chord']] = chord_freq.get(c['chord'], 0) + overlap
+                    chord_name = c['chord']
+                    if chord_name:
+                        chord_freq[chord_name] = chord_freq.get(chord_name, 0) + overlap
+                        if not bar_raw_sequence or bar_raw_sequence[-1] != chord_name:
+                            bar_raw_sequence.append(chord_name)
 
+            # Deduplicate across bar boundaries:
+            # If the first chord of this bar is identical to the chord held from the previous bar,
+            # omit repeating it at the bar boundary unless it's the ONLY chord in the song intro.
+            for chord in bar_raw_sequence:
+                if chord != last_held_chord:
+                    active_chords.append(chord)
+                    last_held_chord = chord
+                else:
+                    # Still held from previous bar
+                    pass
+
+            # If no chord change happened in this bar, leave active_chords empty (held sustained chord)
             bars.append({
                 'index': len(bars) + 1,
                 'start': round(bar_start, 2),

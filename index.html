@@ -115,7 +115,19 @@
 
     @media (min-width: 900px) {
       .app-layout.with-sidebar {
-        grid-template-columns: 320px 1fr;
+        grid-template-columns: 360px 1fr;
+      }
+    }
+
+    .app-layout:not(.with-sidebar) .library-panel {
+      display: none !important;
+    }
+
+    @media (max-width: 899px) {
+      .app-layout.with-sidebar .library-panel {
+        display: flex;
+        width: 100%;
+        max-height: 520px;
       }
     }
 
@@ -136,7 +148,7 @@
       display: flex;
       flex-direction: column;
       gap: 0.75rem;
-      max-height: 800px;
+      max-height: 850px;
     }
 
     .library-header {
@@ -154,11 +166,42 @@
       gap: 0.4rem;
     }
 
+    .filter-tabs {
+      display: flex;
+      gap: 0.35rem;
+      padding: 0.1rem 0;
+      overflow-x: auto;
+    }
+
+    .filter-tab {
+      background: #1a1e24;
+      border: 1px solid var(--card-border);
+      color: var(--text-muted);
+      padding: 0.35rem 0.65rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+
+    .filter-tab:hover {
+      color: #fff;
+      border-color: rgba(255,255,255,0.25);
+    }
+
+    .filter-tab.active {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: var(--primary);
+      color: var(--primary);
+      font-weight: 600;
+    }
+
     .search-input {
       background: #0d0f12;
       border: 1px solid var(--card-border);
       color: #fff;
-      padding: 0.45rem 0.75rem;
+      padding: 0.55rem 0.85rem;
       border-radius: 6px;
       font-size: 0.85rem;
       outline: none;
@@ -190,6 +233,13 @@
       background: rgba(245, 158, 11, 0.08);
     }
 
+    .song-item-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+
     .song-item-title {
       font-weight: 600;
       font-size: 0.95rem;
@@ -197,6 +247,29 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      flex: 1;
+    }
+
+    .star-btn {
+      background: transparent;
+      border: none;
+      color: #64748b;
+      font-size: 1.2rem;
+      cursor: pointer;
+      padding: 0 0.25rem;
+      border-radius: 4px;
+      transition: all 0.15s;
+      line-height: 1;
+    }
+
+    .star-btn:hover {
+      color: #f59e0b;
+      transform: scale(1.15);
+    }
+
+    .star-btn.favorited {
+      color: #f59e0b;
+      text-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
     }
 
     .song-item-artist {
@@ -208,6 +281,33 @@
     .song-item-meta {
       display: flex;
       justify-content: space-between;
+      align-items: center;
+      margin-top: 0.45rem;
+      font-size: 0.75rem;
+      font-family: var(--font-mono);
+    }
+
+    .badge-mini {
+      display: inline-block;
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      background: #262c36;
+      color: #94a3b8;
+    }
+
+    .badge-mini.key-badge {
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      font-weight: 600;
+    }
+
+    .badge-mini.lyric-badge {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
       align-items: center;
       margin-top: 0.4rem;
       font-size: 0.75rem;
@@ -501,33 +601,257 @@
       margin-bottom: 0.25rem;
     }
 
-    .chord-display {
-      color: var(--chord-color);
-      font-weight: 700;
-      font-size: 1.25rem;
-      letter-spacing: 0.04em;
-      min-height: 1.8rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
+    /* Ultimate Guitar Inspired Lyrics-First Canvas */
+    .ug-canvas-container {
+      background: #0f1318;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 1.5rem 2rem;
+      font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+      color: #e2e8f0;
+      max-height: 65vh;
+      overflow-y: auto;
+      scroll-behavior: smooth;
     }
 
-    .lyric-input {
+    .ug-header-meta {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+      padding-bottom: 0.8rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .ug-header-meta span strong {
+      color: #94a3b8;
+    }
+
+    .ug-phrase-block {
+      margin-bottom: 1.25rem;
+      padding: 0.5rem 0.75rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-left 0.15s ease;
+      border-left: 3px solid transparent;
+    }
+
+    .ug-phrase-block:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .ug-phrase-block.playing {
+      background: rgba(245, 158, 11, 0.08);
+      border-left: 3px solid var(--primary);
+    }
+
+    .ug-units-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      column-gap: 0.4rem;
+      row-gap: 0.7rem;
+    }
+
+    .ug-unit {
+      display: inline-flex;
+      flex-direction: column;
+      position: relative;
+      border-radius: 4px;
+      padding: 0.15rem 0.25rem;
+      transition: background 0.1s ease;
+    }
+
+    /* Active Bar & Chord Highlight */
+    .ug-unit.active-beat {
+      background: rgba(245, 158, 11, 0.15);
+    }
+
+    .ug-unit.active-beat .ug-chord-pill {
+      background: #f59e0b;
+      color: #000;
+      font-weight: 800;
+      border-color: #fbbf24;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
+      transform: scale(1.08);
+      transition: all 0.1s ease;
+    }
+
+    .ug-unit.active-beat .ug-lyric-input,
+    .ug-unit.active-beat .ug-word-pill {
+      color: #fbbf24;
+      border-bottom-color: #f59e0b;
+    }
+
+    /* Word Chips & Drag Styling */
+    .ug-words-wrapper {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem;
+      min-height: 1.8rem;
+      padding: 0.1rem 0;
+      cursor: default;
+    }
+
+    .ug-word-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.15rem 0.35rem;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f1f5f9;
+      font-size: 1.02rem;
+      font-family: inherit;
+      cursor: grab;
+      user-select: none;
+      transition: all 0.15s ease;
+      touch-action: none;
+    }
+
+    .ug-word-pill:hover {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
+    .ug-word-pill.dragging-lead {
+      opacity: 0.45;
+      background: rgba(245, 158, 11, 0.3);
+      border-color: #f59e0b;
+      cursor: grabbing;
+    }
+
+    .ug-word-pill.dragging-tail {
+      opacity: 0.35;
+      background: rgba(245, 158, 11, 0.15);
+      border-color: rgba(245, 158, 11, 0.5);
+    }
+
+    .ug-word-pill.drop-before {
+      border-left: 3px solid #10b981 !important;
+      box-shadow: -3px 0 6px rgba(16, 185, 129, 0.5);
+    }
+
+    .ug-word-pill.drop-after {
+      border-right: 3px solid #10b981 !important;
+      box-shadow: 3px 0 6px rgba(16, 185, 129, 0.5);
+    }
+
+    .ug-unit.drop-target {
+      background: rgba(16, 185, 129, 0.15) !important;
+      outline: 2px dashed #10b981;
+      border-radius: 6px;
+    }
+
+    .ug-empty-dropzone {
+      font-size: 0.85rem;
+      color: rgba(148, 163, 184, 0.35);
+      font-style: italic;
+      padding: 0.15rem 0.4rem;
+      border: 1px dashed rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      user-select: none;
+    }
+
+    /* Mode Toggle Switch */
+    .mode-toggle-group {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .mode-btn {
       background: transparent;
       border: none;
-      border-bottom: 1px dashed #374151;
-      color: #fff;
+      color: var(--text-muted);
+      font-size: 0.78rem;
       font-family: inherit;
-      font-size: 0.88rem;
-      padding: 0.25rem 0;
-      outline: none;
-      width: 100%;
-      margin-top: 0.3rem;
+      font-weight: 600;
+      padding: 0.25rem 0.65rem;
+      border-radius: 16px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
     }
 
-    .lyric-input:focus {
+    .mode-btn.active {
+      background: #3b82f6;
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    }
+
+    .ug-chord-line {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--chord-color);
+      letter-spacing: 0.02em;
+      min-height: 1.25rem;
+      line-height: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      user-select: none;
+    }
+
+    .ug-chord-pill {
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.1);
+      padding: 0.05rem 0.25rem;
+      border-radius: 3px;
+      display: inline-block;
+      font-size: 0.82rem;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+
+    .ug-lyric-line {
+      font-size: 1.05rem;
+      font-weight: 500;
+      color: #f8fafc;
+      letter-spacing: 0.01em;
+      line-height: 1.6rem;
+      min-height: 1.6rem;
+      background: transparent;
+      border: none;
+      border-bottom: 1px dashed transparent;
+      outline: none;
+      font-family: inherit;
+      width: 100%;
+      white-space: pre-wrap;
+    }
+
+    .ug-lyric-input {
+      background: transparent;
+      border: none;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.15);
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 1.05rem;
+      font-weight: 500;
+      line-height: 1.6rem;
+      outline: none;
+      padding: 0.1rem 0;
+      min-width: 3rem;
+    }
+
+    .ug-lyric-input:focus {
       border-bottom-color: var(--accent);
-      background: rgba(56, 189, 248, 0.05);
+      background: rgba(56, 189, 248, 0.07);
+    }
+
+    .ug-lyric-input::placeholder {
+      color: rgba(148, 163, 184, 0.35);
+      font-style: italic;
+      font-size: 0.9rem;
     }
 
     /* Plain Text Output Mode */
@@ -607,12 +931,21 @@
     <!-- Sidebar: Saved Song Library -->
     <aside class="library-panel" id="library-panel">
       <div class="library-header">
-        <h3>📚 Saved Songs</h3>
-        <span style="font-size: 0.8rem; color: var(--text-muted);" id="lib-status">Cached on disk</span>
+        <h3>📚 Song Library</h3>
+        <span style="font-size: 0.8rem; color: var(--text-muted);" id="lib-status">Loading...</span>
       </div>
-      <input type="text" class="search-input" id="search-library" placeholder="Search by title, artist, album...">
+
+      <!-- Quick Filter Pills: Favorites is default! -->
+      <div class="filter-tabs" id="library-filter-tabs">
+        <button class="filter-tab active" data-filter="favorites" id="tab-favorites">⭐ Favorites (<span id="fav-count">0</span>)</button>
+        <button class="filter-tab" data-filter="all" id="tab-all">All (<span id="all-count">0</span>)</button>
+        <button class="filter-tab" data-filter="lyrics" id="tab-lyrics">🎵 Lyrics (<span id="lyrics-count">0</span>)</button>
+        <button class="filter-tab" data-filter="vocal" id="tab-vocal">🎤 Vocal (<span id="vocal-count">0</span>)</button>
+      </div>
+
+      <input type="text" class="search-input" id="search-library" placeholder="🔍 Search Title or Artist...">
       <div class="song-list" id="song-list">
-        <div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 2rem 0;">No songs saved yet. Upload or analyze a song to save it!</div>
+        <div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 2rem 0;">Loading songs...</div>
       </div>
     </aside>
 
@@ -661,6 +994,12 @@
               </div>
             </div>
             <div class="header-actions" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+              <button class="btn btn-secondary" id="header-fav-btn" title="Toggle Favorite" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.12); color: #fbbf24;">
+                <span id="header-fav-icon">☆</span> <span id="header-fav-text">Favorite</span>
+              </button>
+              <button class="btn btn-secondary" id="btn-fetch-syncedlyrics" title="Fetch synced lyrics online or load from audio file metadata" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(59, 130, 246, 0.4); background: rgba(59, 130, 246, 0.15); color: #93c5fd;">
+                <span id="syncedlyrics-icon">🎵</span> <span id="syncedlyrics-btn-text">Sync Lyrics</span>
+              </button>
               <button class="btn btn-secondary" id="btn-open-align-modal" title="Paste official lyrics and auto-align timestamps to chords" style="font-size: 0.85rem; padding: 0.45rem 0.9rem; border: 1px solid rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.12); color: #6ee7b7;">
                 <span>📝</span> <span>Paste Official Lyrics & Align</span>
               </button>
@@ -703,17 +1042,28 @@
 
         <!-- View Mode Tabs -->
         <div class="tabs">
-          <button class="tab-btn active" id="tab-interactive">Interactive UG Chart (Lyrics Editor)</button>
-          <button class="tab-btn" id="tab-ug-text">Ultimate Guitar Tab Text</button>
+          <button class="tab-btn active" id="tab-interactive">Chords Over Lyrics (UG Style)</button>
+          <button class="tab-btn" id="tab-ug-text">Plain Text UG Chart</button>
           <button class="tab-btn" id="tab-chordpro">ChordPro Text</button>
         </div>
 
         <!-- View 1: Interactive Bar Grid with Lyrics -->
         <div id="view-interactive">
-          <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.6rem;">
-            💡 Click any bar or chord to jump to that timestamp in the song. Type or paste lyrics directly under each bar (auto-saves to disk).
+          <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+            <div id="mode-instruction">💡 Click any lyric or chord to jump to that moment in the music. Edit lyrics directly inline.</div>
+            <div style="display: flex; align-items: center; gap: 0.75rem;">
+              <div class="mode-toggle-group">
+                <button class="mode-btn active" id="mode-drag-btn" title="Drag-and-Drop Word & Phrase Mode">
+                  <span>✋</span> <span>Word Shift Mode</span>
+                </button>
+                <button class="mode-btn" id="mode-text-btn" title="Inline Text Editing Mode">
+                  <span>✏️</span> <span>Text Mode</span>
+                </button>
+              </div>
+              <span style="font-size: 0.75rem; color: #64748b;">UG Chords Canvas</span>
+            </div>
           </div>
-          <div class="chart-container" id="bars-chart"></div>
+          <div class="ug-canvas-container" id="bars-chart"></div>
         </div>
 
         <!-- View 2: Plain Text View (UG Tab / ChordPro) -->
@@ -821,6 +1171,9 @@ const searchLibraryInput = document.getElementById('search-library');
 const libraryCount = document.getElementById('library-count');
 const btnSaveLyrics = document.getElementById('btn-save-lyrics');
 const saveStatus = document.getElementById('save-status');
+const btnFetchSyncedlyrics = document.getElementById('btn-fetch-syncedlyrics');
+const syncedlyricsIcon = document.getElementById('syncedlyrics-icon');
+const syncedlyricsBtnText = document.getElementById('syncedlyrics-btn-text');
 const btnTranscribeLyrics = document.getElementById('btn-transcribe-lyrics');
 const transcribeIcon = document.getElementById('transcribe-icon');
 const transcribeBtnText = document.getElementById('transcribe-btn-text');
@@ -960,6 +1313,38 @@ async function analyzeByPath(path) {
   }
 }
 
+let currentFilter = 'favorites'; // DEFAULT VIEW IS FAVORITES!
+
+// Update filter counts badge numbers
+function updateFilterCounts() {
+  const favs = librarySongs.filter(s => s.is_favorite).length;
+  const all = librarySongs.length;
+  const lyrics = librarySongs.filter(s => s.has_lyrics).length;
+  const vocal = librarySongs.filter(s => !s.is_instrumental).length;
+
+  const favCountEl = document.getElementById('fav-count');
+  const allCountEl = document.getElementById('all-count');
+  const lyricsCountEl = document.getElementById('lyrics-count');
+  const vocalCountEl = document.getElementById('vocal-count');
+  const libStatusEl = document.getElementById('lib-status');
+
+  if (favCountEl) favCountEl.textContent = favs;
+  if (allCountEl) allCountEl.textContent = all;
+  if (lyricsCountEl) lyricsCountEl.textContent = lyrics;
+  if (vocalCountEl) vocalCountEl.textContent = vocal;
+  if (libStatusEl) libStatusEl.textContent = `${all} songs on disk`;
+}
+
+// Filter tabs click listener
+document.querySelectorAll('.filter-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    currentFilter = tab.dataset.filter;
+    applyLibraryFilters();
+  });
+});
+
 // Load Song Library from API
 async function loadSongLibrary() {
   try {
@@ -967,16 +1352,53 @@ async function loadSongLibrary() {
     if (!res.ok) return;
     librarySongs = await res.json();
     libraryCount.textContent = librarySongs.length;
-    renderSongList(librarySongs);
+    updateFilterCounts();
+    applyLibraryFilters();
   } catch (e) {
     console.error("Failed to load library:", e);
   }
 }
 
+function applyLibraryFilters() {
+  const query = (searchLibraryInput ? searchLibraryInput.value : '').toLowerCase().trim();
+
+  let filtered = librarySongs;
+
+  // Filter tab (favorites is default!)
+  if (currentFilter === 'favorites') {
+    filtered = filtered.filter(s => s.is_favorite);
+  } else if (currentFilter === 'lyrics') {
+    filtered = filtered.filter(s => s.has_lyrics);
+  } else if (currentFilter === 'vocal') {
+    filtered = filtered.filter(s => !s.is_instrumental);
+  }
+
+  // Text search on Title, Artist, Album, Filename
+  if (query) {
+    filtered = filtered.filter(s => {
+      return (s.title && s.title.toLowerCase().includes(query)) ||
+             (s.artist && s.artist.toLowerCase().includes(query)) ||
+             (s.album && s.album.toLowerCase().includes(query)) ||
+             (s.filename && s.filename.toLowerCase().includes(query));
+    });
+  }
+
+  renderSongList(filtered);
+}
+
 function renderSongList(songs) {
   songListEl.innerHTML = '';
   if (!songs.length) {
-    songListEl.innerHTML = '<div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 2rem 0;">No songs saved yet.</div>';
+    if (currentFilter === 'favorites') {
+      songListEl.innerHTML = `
+        <div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 2.5rem 1rem; line-height: 1.5;">
+          <div style="font-size: 1.6rem; margin-bottom: 0.5rem;">⭐</div>
+          No favorite songs pinned yet.<br>
+          Click <b>☆</b> on any song or switch to <b>All</b> to pick songs!
+        </div>`;
+    } else {
+      songListEl.innerHTML = '<div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 2rem 0;">No matching songs found.</div>';
+    }
     return;
   }
 
@@ -986,13 +1408,28 @@ function renderSongList(songs) {
     item.dataset.songId = s.song_id;
 
     item.innerHTML = `
-      <div class="song-item-title">${escapeHtml(s.title || s.filename)}</div>
+      <div class="song-item-header">
+        <div class="song-item-title" title="${escapeHtml(s.title || s.filename)}">${escapeHtml(s.title || s.filename)}</div>
+        <button class="star-btn ${s.is_favorite ? 'favorited' : ''}" data-song-id="${s.song_id}" title="${s.is_favorite ? 'Remove Favorite' : 'Mark as Favorite'}">
+          ${s.is_favorite ? '★' : '☆'}
+        </button>
+      </div>
       <div class="song-item-artist">${escapeHtml(s.artist || 'Unknown Artist')}${s.album ? ' • ' + escapeHtml(s.album) : ''}</div>
       <div class="song-item-meta">
-        <span>${s.key || '--'} • ${s.bpm || '--'} BPM</span>
-        <span>${formatTime(s.duration)}</span>
+        <div style="display: flex; gap: 0.35rem; align-items: center;">
+          <span class="badge-mini key-badge">${s.key || '--'}</span>
+          <span class="badge-mini">${s.bpm ? s.bpm + ' BPM' : '--'}</span>
+          ${s.has_lyrics ? '<span class="badge-mini lyric-badge">🎵 LRC</span>' : ''}
+        </div>
+        <span style="color: var(--text-muted);">${formatTime(s.duration)}</span>
       </div>
     `;
+
+    const starBtn = item.querySelector('.star-btn');
+    starBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await toggleSongFavorite(s.song_id);
+    });
 
     item.addEventListener('click', () => {
       loadCachedSongById(s.song_id);
@@ -1003,19 +1440,58 @@ function renderSongList(songs) {
 }
 
 // Search Filter in Library
-searchLibraryInput.addEventListener('input', (e) => {
-  const query = e.target.value.toLowerCase().trim();
-  if (!query) {
-    renderSongList(librarySongs);
-    return;
+searchLibraryInput.addEventListener('input', () => {
+  applyLibraryFilters();
+});
+
+// Toggle Favorite API Helper
+async function toggleSongFavorite(songId) {
+  try {
+    const res = await fetch(`/api/songs/${songId}/favorite`, { method: 'POST' });
+    if (!res.ok) return;
+    const data = await res.json();
+
+    const s = librarySongs.find(item => item.song_id === songId);
+    if (s) {
+      s.is_favorite = data.is_favorite;
+    }
+
+    if (currentSong && currentSong.song_id === songId) {
+      currentSong.is_favorite = data.is_favorite;
+      updateHeaderFavButton(data.is_favorite);
+    }
+
+    updateFilterCounts();
+    applyLibraryFilters();
+  } catch (err) {
+    console.error("Error toggling favorite:", err);
   }
-  const filtered = librarySongs.filter(s => {
-    return (s.title && s.title.toLowerCase().includes(query)) ||
-           (s.artist && s.artist.toLowerCase().includes(query)) ||
-           (s.album && s.album.toLowerCase().includes(query)) ||
-           (s.filename && s.filename.toLowerCase().includes(query));
-  });
-  renderSongList(filtered);
+}
+
+function updateHeaderFavButton(isFav) {
+  const favBtn = document.getElementById('header-fav-btn');
+  const favIcon = document.getElementById('header-fav-icon');
+  const favText = document.getElementById('header-fav-text');
+  if (!favBtn) return;
+  if (isFav) {
+    if (favIcon) favIcon.textContent = '★';
+    if (favText) favText.textContent = 'Favorited';
+    favBtn.style.color = '#f59e0b';
+    favBtn.style.borderColor = '#f59e0b';
+    favBtn.style.background = 'rgba(245, 158, 11, 0.22)';
+  } else {
+    if (favIcon) favIcon.textContent = '☆';
+    if (favText) favText.textContent = 'Favorite';
+    favBtn.style.color = '#94a3b8';
+    favBtn.style.borderColor = 'var(--card-border)';
+    favBtn.style.background = 'rgba(255, 255, 255, 0.05)';
+  }
+}
+
+// Header Favorite Button Event
+document.getElementById('header-fav-btn')?.addEventListener('click', async () => {
+  if (!currentSong || !currentSong.song_id) return;
+  await toggleSongFavorite(currentSong.song_id);
 });
 
 // Load Cached Song by ID
@@ -1069,6 +1545,9 @@ function loadSongIntoWorkspace(songData) {
   document.getElementById('meta-duration').textContent = formatTime(songData.duration);
   document.getElementById('meta-format').textContent = `${meta.format || 'AUDIO'}${meta.bitrate ? ' (' + meta.bitrate + ')' : ''}`;
   document.getElementById('meta-size').textContent = meta.file_size_mb ? `${meta.file_size_mb} MB` : '--';
+
+  // Update Favorite Header Button
+  updateHeaderFavButton(Boolean(songData.is_favorite));
 
   const saveInd = document.getElementById('save-indicator');
   if (saveInd) {
@@ -1128,53 +1607,367 @@ function triggerAutoSave() {
   }, 500);
 }
 
+// Editor Mode State ('drag' is now the default)
+let editorMode = 'drag';
+
+const modeTextBtn = document.getElementById('mode-text-btn');
+const modeDragBtn = document.getElementById('mode-drag-btn');
+const modeInstruction = document.getElementById('mode-instruction');
+
+if (modeInstruction) {
+  modeInstruction.textContent = "✋ Word Shift Mode: Drag any word to move it and subsequent words. Double-click any bar to replay from it.";
+}
+
+if (modeTextBtn && modeDragBtn) {
+  modeTextBtn.addEventListener('click', () => {
+    editorMode = 'text';
+    modeTextBtn.classList.add('active');
+    modeDragBtn.classList.remove('active');
+    if (modeInstruction) {
+      modeInstruction.textContent = "💡 Text Mode: Click and edit lyrics directly inline as text.";
+    }
+    renderInteractiveChart();
+  });
+
+  modeDragBtn.addEventListener('click', () => {
+    editorMode = 'drag';
+    modeDragBtn.classList.add('active');
+    modeTextBtn.classList.remove('active');
+    if (modeInstruction) {
+      modeInstruction.textContent = "✋ Word Shift Mode: Drag any word to move it and all subsequent words in that phrase to another bar.";
+    }
+    renderInteractiveChart();
+  });
+}
+
+// Global Drag State for Word Shift
+let currentDragState = null;
+
+// Helper: Builds compacted display units that collapse redundant/empty intermediate bars
+function getDisplayUnits() {
+  const bars = currentSong?.bars || [];
+  if (!bars.length) return [];
+
+  const displayUnits = [];
+  let currentGroup = null;
+  let lastHeldChord = null;
+
+  bars.forEach((bar, bIdx) => {
+    // Determine if this bar introduces any new/distinct chord
+    const barChords = bar.chords || [];
+    const newChords = [];
+    barChords.forEach(c => {
+      if (c && c !== lastHeldChord) {
+        newChords.push(c);
+        lastHeldChord = c;
+      }
+    });
+
+    const hasNewChord = newChords.length > 0;
+    const hasLyrics = Boolean(bar.lyrics && bar.lyrics.trim());
+
+    // Start a new display group if:
+    // 1. It's the very first bar
+    // 2. Or this bar introduces a new chord change
+    // 3. Or this bar has its own lyrics
+    if (!currentGroup || hasNewChord || hasLyrics) {
+      if (currentGroup) {
+        displayUnits.push(currentGroup);
+      }
+      currentGroup = {
+        primaryBarIdx: bIdx,
+        start: bar.start,
+        end: bar.end,
+        chords: newChords,
+        lyrics: bar.lyrics || '',
+        coveredBarIndices: [bIdx]
+      };
+    } else {
+      // Sustained continuation of previous chord with no new lyrics:
+      // Merge silently into the current group!
+      currentGroup.end = bar.end;
+      currentGroup.coveredBarIndices.push(bIdx);
+    }
+  });
+
+  if (currentGroup) {
+    displayUnits.push(currentGroup);
+  }
+
+  return displayUnits;
+}
+
 function renderInteractiveChart() {
   barsChart.innerHTML = '';
   const bars = currentSong.bars || [];
+  const meta = currentSong.metadata || {};
 
-  for (let i = 0; i < bars.length; i += 4) {
-    const lineDiv = document.createElement('div');
-    lineDiv.className = 'bar-line';
-    lineDiv.id = `line-${Math.floor(i / 4)}`;
+  const units = getDisplayUnits();
+  if (!units.length) return;
 
-    for (let j = 0; j < 4; j++) {
-      const idx = i + j;
-      if (idx >= bars.length) break;
-      const bar = bars[idx];
+  // Group display units into visual lines of up to 4 units
+  const UNITS_PER_LINE = 4;
+  for (let i = 0; i < units.length; i += UNITS_PER_LINE) {
+    const chunkUnits = units.slice(i, i + UNITS_PER_LINE);
 
-      const barEl = document.createElement('div');
-      barEl.className = 'bar-block';
-      barEl.id = `bar-${idx}`;
-      barEl.dataset.time = bar.start;
+    // Skip chunk if completely devoid of both chords and lyrics
+    const hasContent = chunkUnits.some(u => (u.chords && u.chords.length) || (u.lyrics && u.lyrics.trim()));
+    if (!hasContent) continue;
 
-      const chordLabel = bar.chords && bar.chords.length ? bar.chords.join(' &nbsp; ') : '—';
+    const phraseBlock = document.createElement('div');
+    phraseBlock.className = 'ug-phrase-block';
+    phraseBlock.id = `line-${Math.floor(i / UNITS_PER_LINE)}`;
+    phraseBlock.dataset.start = chunkUnits[0].start;
+    phraseBlock.dataset.end = chunkUnits[chunkUnits.length - 1].end;
 
-      barEl.innerHTML = `
-        <div class="bar-header">
-          <span>Bar ${bar.index}</span>
-          <span>${formatTime(bar.start)}</span>
-        </div>
-        <div class="chord-display">${chordLabel}</div>
-        <input type="text" class="lyric-input" placeholder="[lyrics here]" value="${bar.lyrics || ''}" data-bar-idx="${idx}">
-      `;
+    const unitsRow = document.createElement('div');
+    unitsRow.className = 'ug-units-row';
 
-      barEl.addEventListener('click', (e) => {
-        if (e.target.tagName !== 'INPUT') {
-          seekTo(bar.start);
+    chunkUnits.forEach((unitData, uLocalIdx) => {
+      const unit = document.createElement('div');
+      unit.className = 'ug-unit';
+      const primaryBarIdx = unitData.primaryBarIdx;
+      unit.id = `unit-${primaryBarIdx}`;
+      unit.dataset.primaryBarIdx = primaryBarIdx;
+      unit.dataset.coveredBars = JSON.stringify(unitData.coveredBarIndices);
+      unit.dataset.time = unitData.start;
+      unit.dataset.endTime = unitData.end;
+
+      // Chord display directly above the lyrics
+      const chordLine = document.createElement('div');
+      chordLine.className = 'ug-chord-line';
+      if (unitData.chords && unitData.chords.length) {
+        unitData.chords.forEach(c => {
+          const pill = document.createElement('span');
+          pill.className = 'ug-chord-pill';
+          pill.textContent = c;
+          chordLine.appendChild(pill);
+        });
+      }
+      unit.appendChild(chordLine);
+
+      // --- RENDER LYRICS: TEXT MODE VS DRAG / SHIFT MODE ---
+      if (editorMode === 'text') {
+        // Mode 1: Classic Text Input
+        const lyricInput = document.createElement('input');
+        lyricInput.type = 'text';
+        lyricInput.className = 'ug-lyric-input';
+        lyricInput.placeholder = '...';
+        lyricInput.value = unitData.lyrics || '';
+        lyricInput.dataset.barIdx = primaryBarIdx;
+
+        const updateInputWidth = () => {
+          const textLen = (lyricInput.value || lyricInput.placeholder || '').length;
+          const chordLen = (unitData.chords || []).join('   ').length;
+          const charWidth = Math.max(textLen, chordLen, 3);
+          lyricInput.style.width = `${charWidth + 2}ch`;
+        };
+        updateInputWidth();
+
+        lyricInput.addEventListener('input', (e) => {
+          bars[primaryBarIdx].lyrics = e.target.value;
+          unitData.lyrics = e.target.value;
+          updateInputWidth();
+          updateTextOutputs();
+          triggerAutoSave();
+        });
+
+        unit.appendChild(lyricInput);
+
+        unit.addEventListener('click', (e) => {
+          if (e.target !== lyricInput) {
+            seekTo(unitData.start);
+          }
+        });
+
+      } else {
+        // Mode 2: Word Chip / Shift Mode (drag a word & its trailing tail)
+        const wordsWrapper = document.createElement('div');
+        wordsWrapper.className = 'ug-words-wrapper';
+
+        const words = (unitData.lyrics || '').trim().split(/\s+/).filter(Boolean);
+
+        if (words.length === 0) {
+          const emptyPlaceholder = document.createElement('span');
+          emptyPlaceholder.className = 'ug-empty-dropzone';
+          emptyPlaceholder.textContent = 'drop here';
+          wordsWrapper.appendChild(emptyPlaceholder);
+        } else {
+          words.forEach((word, wordIndex) => {
+            const wordEl = document.createElement('span');
+            wordEl.className = 'ug-word-pill';
+            wordEl.draggable = true;
+            wordEl.textContent = word;
+            wordEl.title = `Drag to move "${word}" and trailing words. Double-click to replay bar.`;
+
+            // Drag Start
+            wordEl.addEventListener('dragstart', (e) => {
+              currentDragState = {
+                sourceBarIndex: primaryBarIdx,
+                wordIndex: wordIndex,
+                movingWords: words.slice(wordIndex)
+              };
+
+              wordEl.classList.add('dragging-lead');
+              // Highlight trailing words in this unit
+              const parentUnit = wordEl.closest('.ug-unit');
+              if (parentUnit) {
+                const pills = parentUnit.querySelectorAll('.ug-word-pill');
+                pills.forEach((p, idx) => {
+                  if (idx > wordIndex) p.classList.add('dragging-tail');
+                });
+              }
+
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', currentDragState.movingWords.join(' '));
+            });
+
+            // Drag End
+            wordEl.addEventListener('dragend', () => {
+              document.querySelectorAll('.ug-word-pill').forEach(p => {
+                p.classList.remove('dragging-lead', 'dragging-tail', 'drop-before', 'drop-after');
+              });
+              document.querySelectorAll('.ug-unit').forEach(u => {
+                u.classList.remove('drop-target');
+              });
+              currentDragState = null;
+            });
+
+            // Target word dragover to allow insertion before or after specific word
+            wordEl.addEventListener('dragover', (e) => {
+              if (!currentDragState) return;
+              e.preventDefault();
+              e.stopPropagation();
+              e.dataTransfer.dropEffect = 'move';
+
+              const rect = wordEl.getBoundingClientRect();
+              const isLeftHalf = (e.clientX - rect.left) < (rect.width / 2);
+              if (isLeftHalf) {
+                wordEl.classList.add('drop-before');
+                wordEl.classList.remove('drop-after');
+              } else {
+                wordEl.classList.add('drop-after');
+                wordEl.classList.remove('drop-before');
+              }
+            });
+
+            wordEl.addEventListener('dragleave', () => {
+              wordEl.classList.remove('drop-before', 'drop-after');
+            });
+
+            // Drop directly on or between words
+            wordEl.addEventListener('drop', (e) => {
+              if (!currentDragState) return;
+              e.preventDefault();
+              e.stopPropagation();
+
+              const rect = wordEl.getBoundingClientRect();
+              const insertBefore = (e.clientX - rect.left) < (rect.width / 2);
+              wordEl.classList.remove('drop-before', 'drop-after');
+
+              const sourceIdx = currentDragState.sourceBarIndex;
+              const targetIdx = primaryBarIdx;
+              const movingWords = currentDragState.movingWords;
+              const sourceWordIdx = currentDragState.wordIndex;
+
+              const sourceBar = bars[sourceIdx];
+              const targetBar = bars[targetIdx];
+              if (!sourceBar || !targetBar) return;
+
+              let insertIdx = insertBefore ? wordIndex : wordIndex + 1;
+
+              // If moving within the exact same unit
+              if (sourceIdx === targetIdx) {
+                const curWords = (sourceBar.lyrics || '').trim().split(/\s+/).filter(Boolean);
+                if (insertIdx > sourceWordIdx) {
+                  insertIdx = Math.max(0, insertIdx - movingWords.length);
+                }
+                const remainingWords = curWords.filter((_, idx) => idx < sourceWordIdx);
+                remainingWords.splice(insertIdx, 0, ...movingWords);
+                sourceBar.lyrics = remainingWords.join(' ');
+              } else {
+                // Moving across different units
+                const sWords = (sourceBar.lyrics || '').trim().split(/\s+/).filter(Boolean);
+                sourceBar.lyrics = sWords.slice(0, sourceWordIdx).join(' ');
+
+                const tWords = (targetBar.lyrics || '').trim().split(/\s+/).filter(Boolean);
+                tWords.splice(insertIdx, 0, ...movingWords);
+                targetBar.lyrics = tWords.join(' ');
+              }
+
+              renderInteractiveChart();
+              updateTextOutputs();
+              triggerAutoSave();
+            });
+
+            wordsWrapper.appendChild(wordEl);
+          });
+        }
+
+        unit.appendChild(wordsWrapper);
+
+        // Allow Unit background / dropzone to receive drop (appends to end)
+        unit.addEventListener('dragover', (e) => {
+          if (!currentDragState) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          unit.classList.add('drop-target');
+        });
+
+        unit.addEventListener('dragleave', (e) => {
+          if (!unit.contains(e.relatedTarget)) {
+            unit.classList.remove('drop-target');
+          }
+        });
+
+        unit.addEventListener('drop', (e) => {
+          e.preventDefault();
+          unit.classList.remove('drop-target');
+          if (!currentDragState) return;
+
+          const sourceIdx = currentDragState.sourceBarIndex;
+          const targetIdx = primaryBarIdx;
+          const movingWords = currentDragState.movingWords;
+
+          if (sourceIdx === targetIdx) return;
+
+          const sourceBar = bars[sourceIdx];
+          const targetBar = bars[targetIdx];
+          if (!sourceBar || !targetBar) return;
+
+          const sourceWords = (sourceBar.lyrics || '').trim().split(/\s+/).filter(Boolean);
+          sourceBar.lyrics = sourceWords.slice(0, currentDragState.wordIndex).join(' ');
+
+          const targetWords = (targetBar.lyrics || '').trim().split(/\s+/).filter(Boolean);
+          targetBar.lyrics = targetWords.concat(movingWords).join(' ');
+
+          renderInteractiveChart();
+          updateTextOutputs();
+          triggerAutoSave();
+        });
+
+        // Click to seek in Drag mode too
+        unit.addEventListener('click', (e) => {
+          seekTo(unitData.start);
+        });
+      }
+
+      // Universal Double-click listener: Replay instantly from this unit!
+      unit.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        seekTo(unitData.start);
+        if (nativeAudio.paused) {
+          nativeAudio.play().then(() => {
+            playPauseBtn.textContent = '⏸ Pause';
+          }).catch(err => console.error("Playback error:", err));
         }
       });
 
-      const input = barEl.querySelector('.lyric-input');
-      input.addEventListener('input', (e) => {
-        bar.lyrics = e.target.value;
-        updateTextOutputs();
-        triggerAutoSave();
-      });
+      unitsRow.appendChild(unit);
+    });
 
-      lineDiv.appendChild(barEl);
-    }
-
-    barsChart.appendChild(lineDiv);
+    phraseBlock.appendChild(unitsRow);
+    barsChart.appendChild(phraseBlock);
   }
 }
 
@@ -1266,6 +2059,67 @@ function updateTextOutputs() {
 btnSaveLyrics.addEventListener('click', () => {
   if (!currentSong || !currentSong.song_id) return;
   triggerAutoSave();
+});
+
+// Fetch Synced Lyrics (Metadata or SyncedLyrics API)
+btnFetchSyncedlyrics.addEventListener('click', async () => {
+  if (!currentSong || !currentSong.song_id) return;
+
+  const originalIcon = syncedlyricsIcon.textContent;
+  const originalText = syncedlyricsBtnText.textContent;
+  btnFetchSyncedlyrics.disabled = true;
+  syncedlyricsIcon.textContent = '⏳';
+  syncedlyricsBtnText.textContent = 'Fetching Lyrics...';
+
+  const saveInd = document.getElementById('save-indicator');
+  if (saveInd) {
+    saveInd.textContent = "⏳ Fetching lyrics...";
+    saveInd.className = "save-indicator saving";
+  }
+
+  try {
+    const res = await fetch(`/api/songs/${currentSong.song_id}/fetch_syncedlyrics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || err.error || 'Failed to fetch synced lyrics');
+    }
+
+    const updatedSong = await res.json();
+    currentSong.bars = updatedSong.bars;
+    currentSong.lrc_lyrics = updatedSong.lrc_lyrics;
+    currentSong.full_transcript = updatedSong.full_transcript;
+    currentSong.lyrics_source = updatedSong.lyrics_source;
+
+    // Refresh display
+    renderInteractiveChart();
+    updateTextOutputs();
+
+    const srcName = updatedSong.lyrics_source === 'metadata' ? 'File Metadata' : 'SyncedLyrics';
+    if (saveInd) {
+      saveInd.textContent = `✓ Lyrics synced (${srcName})`;
+      saveInd.className = "save-indicator saved";
+    }
+    const saveStat = document.getElementById('save-status');
+    if (saveStat) {
+      saveStat.textContent = `✓ Lyrics aligned from ${srcName}`;
+    }
+  } catch (err) {
+    console.error('Fetch synced lyrics failed:', err);
+    alert('Synced lyrics error: ' + err.message);
+    if (saveInd) {
+      saveInd.textContent = "⚠ Lyrics sync failed";
+      saveInd.className = "save-indicator saving";
+    }
+  } finally {
+    btnFetchSyncedlyrics.disabled = false;
+    syncedlyricsIcon.textContent = originalIcon;
+    syncedlyricsBtnText.textContent = originalText;
+  }
 });
 
 // Auto-Transcribe Lyrics with Whisper
@@ -1510,22 +2364,30 @@ nativeAudio.addEventListener('timeupdate', () => {
   timeDisplay.textContent = `${formatTime(current)} / ${formatTime(total)}`;
   seekSlider.value = (current / total) * 100;
 
-  const bars = currentSong?.bars || [];
-  for (let i = 0; i < bars.length; i++) {
-    const bar = bars[i];
-    const el = document.getElementById(`bar-${i}`);
-    const lineEl = document.getElementById(`line-${Math.floor(i / 4)}`);
+  // Highlight active visual unit and phrase based on compacted display boundaries
+  const units = document.querySelectorAll('.ug-unit');
+  units.forEach(u => {
+    const start = parseFloat(u.dataset.time || 0);
+    const end = parseFloat(u.dataset.endTime || 0);
+    const lineEl = u.closest('.ug-phrase-block');
 
-    if (current >= bar.start && current < bar.end) {
-      if (el) el.classList.add('active-beat');
-      if (lineEl) lineEl.classList.add('playing');
+    if (current >= start && current < end) {
+      u.classList.add('active-beat');
+      if (lineEl) {
+        lineEl.classList.add('playing');
+        lineEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
     } else {
-      if (el) el.classList.remove('active-beat');
-      if (lineEl && !(current >= bars[Math.floor(i / 4) * 4].start && current < bars[Math.min(bars.length - 1, Math.floor(i / 4) * 4 + 3)].end)) {
-        lineEl.classList.remove('playing');
+      u.classList.remove('active-beat');
+      if (lineEl) {
+        const lineStart = parseFloat(lineEl.dataset.start || 0);
+        const lineEnd = parseFloat(lineEl.dataset.end || 0);
+        if (current < lineStart || current >= lineEnd) {
+          lineEl.classList.remove('playing');
+        }
       }
     }
-  }
+  });
 });
 
 nativeAudio.addEventListener('ended', () => {

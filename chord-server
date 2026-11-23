@@ -14,7 +14,8 @@
 # ==============================================================================
 
 SERVICE_NAME="chord-finder.service"
-PORT=8080
+PORT=8085
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 
 get_lan_ip() {
   python3 -c "
@@ -146,17 +147,21 @@ case "$1" in
   disable)
     disable_boot
     ;;
+  precompute|sync)
+    python3 "$SCRIPT_DIR/batch_precompute.py" "${@:2}"
+    ;;
   *)
-    echo "Usage: chord-server {start|stop|restart|status|logs|enable|disable}"
+    echo "Usage: chord-server {start|stop|restart|status|logs|enable|disable|precompute}"
     echo ""
     echo "Commands:"
-    echo "  start    - Start the server daemon"
-    echo "  stop     - Stop the server"
-    echo "  restart  - Restart the server"
-    echo "  status   - View status, PID, and LAN URLs (PC & Tablet)"
-    echo "  logs     - Stream live server logs"
-    echo "  enable   - Auto-start server when your user logs in"
-    echo "  disable  - Disable auto-start on login"
+    echo "  start       - Start the server daemon"
+    echo "  stop        - Stop the server"
+    echo "  restart     - Restart the server"
+    echo "  status      - View status, PID, and LAN URLs (PC & Tablet)"
+    echo "  logs        - Stream live server logs"
+    echo "  enable      - Auto-start server when your user logs in"
+    echo "  disable     - Disable auto-start on login"
+    echo "  precompute  - Pre-calculate BTC chords, align LRC lyrics & transcode 96k Opus"
     exit 1
     ;;
 esac

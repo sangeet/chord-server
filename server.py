@@ -59,14 +59,16 @@ async def get_index():
     with open(os.path.join(BASE_DIR, "index.html"), "r", encoding="utf-8") as f:
         return f.read()
 
+PORT = int(os.environ.get("CHORD_SERVER_PORT", 8085))
+
 @app.get("/api/lan_info")
 async def get_lan_info():
     """Return local host IP and tablet access URL."""
     return {
-        "local_url": "http://localhost:8080",
-        "tablet_url": f"http://{LAN_IP}:8080",
+        "local_url": f"http://localhost:{PORT}",
+        "tablet_url": f"http://{LAN_IP}:{PORT}",
         "lan_ip": LAN_IP,
-        "port": 8080
+        "port": PORT
     }
 
 @app.get("/api/songs")
@@ -98,6 +100,90 @@ async def update_song_endpoint(song_id: str, payload: dict = Body(...)):
     if not updated:
         raise HTTPException(status_code=404, detail="Song not found")
     return JSONResponse(updated)
+
+@app.post("/api/songs/{song_id}/favorite")
+async def toggle_favorite_endpoint(song_id: str):
+    """Toggle favorite status for a song."""
+    new_fav = lm.toggle_favorite(song_id)
+    if new_fav is None:
+        raise HTTPException(status_code=404, detail="Song not found")
+    return JSONResponse({"song_id": song_id, "is_favorite": new_fav})
+
+@app.post("/api/songs/{song_id}/fetch_syncedlyrics")
+async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default={})):
+    """
+    Fetch synced LRC lyrics from online sources or use embedded metadata lyrics,
+    and instantly align words into musical bars.
+    """
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found")
+
+    import lyrics_transcriber
+    import syncedlyrics
+
+    meta = song_data.get("metadata", {})
+    query = payload.get("query")
+    use_embedded_only = payload.get("use_embedded_only", False)
+    lrc_text = None
+    source = "online"
+
+    # 1. First check if audio file already has embedded lyrics in metadata
+    audio_path, _ = lm.get_streamable_audio_path(song_id)
+    if not query and audio_path and os.path.exists(audio_path):
+        embedded = lm.extract_embedded_lyrics(audio_path)
+        if embedded and ("[" in embedded and "]" in embedded):
+            lrc_text = embedded
+            source = "metadata"
+            print(f"📄 Found embedded LRC lyrics in metadata for {song_id}")
+
+    # Also check source_path if available
+    if not lrc_text and not query and meta.get("source_path") and os.path.exists(meta["source_path"]):
+        embedded = lm.extract_embedded_lyrics(meta["source_path"])
+        if embedded and ("[" in embedded and "]" in embedded):
+            lrc_text = embedded
+            source = "source_file_metadata"
+            print(f"📄 Found embedded LRC lyrics in original source file for {song_id}")
+
+    # 2. If no embedded lyrics (or custom query passed, or not use_embedded_only), fetch via syncedlyrics
+    if not lrc_text and not use_embedded_only:
+        if not query:
+            artist = meta.get("artist")
+            title = meta.get("title")
+            if artist and artist != "Unknown Artist" and title:
+                query = f"{artist} - {title}"
+            elif title:
+                query = title
+            else:
+                query = song_data.get("filename", "")
+
+        print(f"🌐 Fetching synced lyrics online for: '{query}'...")
+        try:
+            lrc_text = syncedlyrics.search(query, synced_only=True)
+            if not lrc_text:
+                # Fallback to unsynced if synced not found
+                lrc_text = syncedlyrics.search(query, synced_only=False)
+            source = "syncedlyrics_api"
+        except Exception as e:
+            print(f"Syncedlyrics search error: {e}")
+
+    if not lrc_text:
+        raise HTTPException(status_code=404, detail=f"No lyrics found for query '{query or song_data.get('filename')}'")
+
+    # 3. Align LRC timestamps into musical bars
+    bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(song_data["bars"], lrc_text)
+
+    # 4. Save and return
+    updated = lm.update_song_data(song_id, {
+        "bars": bars,
+        "lrc_lyrics": lrc_text,
+        "full_transcript": full_transcript,
+        "lyrics_source": source,
+        "lyrics_aligned": True
+    })
+
+    return JSONResponse(updated or song_data)
+
 
 @app.post("/api/songs/{song_id}/transcribe_lyrics")
 async def transcribe_lyrics_endpoint(song_id: str, payload: dict = Body(default={})):
@@ -213,6 +299,17 @@ async def analyze_file_endpoint(
         result["filename"] = orig_filename
         result["metadata"] = metadata
 
+        # Auto-align embedded lyrics if already present in metadata
+        if metadata.get("embedded_lyrics") and ("[" in metadata["embedded_lyrics"] and "]" in metadata["embedded_lyrics"]):
+            import lyrics_transcriber
+            print(f"⚡ Pre-filling song {song_id} with embedded metadata lyrics...")
+            bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(result["bars"], metadata["embedded_lyrics"])
+            result["bars"] = bars
+            result["lrc_lyrics"] = metadata["embedded_lyrics"]
+            result["full_transcript"] = full_transcript
+            result["lyrics_source"] = "metadata"
+            result["lyrics_aligned"] = True
+
         # 3. Save to persistent file storage
         saved_data = lm.save_song(
             song_id=song_id,
@@ -255,11 +352,23 @@ async def analyze_path_endpoint(payload: dict = Body(...)):
         result["filename"] = filename
         result["metadata"] = metadata
 
+        # Auto-align embedded lyrics if already present in metadata
+        if metadata.get("embedded_lyrics") and ("[" in metadata["embedded_lyrics"] and "]" in metadata["embedded_lyrics"]):
+            import lyrics_transcriber
+            print(f"⚡ Pre-filling song {song_id} with embedded metadata lyrics...")
+            bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(result["bars"], metadata["embedded_lyrics"])
+            result["bars"] = bars
+            result["lrc_lyrics"] = metadata["embedded_lyrics"]
+            result["full_transcript"] = full_transcript
+            result["lyrics_source"] = "metadata"
+            result["lyrics_aligned"] = True
+
         saved_data = lm.save_song(
             song_id=song_id,
             analysis_data=result,
             audio_path=path,
-            ext=ext
+            ext=ext,
+            is_instrumental=payload.get("is_instrumental", False)
         )
         saved_data["is_cached"] = False
         return JSONResponse(saved_data)
@@ -271,7 +380,6 @@ async def analyze_path_endpoint(payload: dict = Body(...)):
 app.mount("/static", StaticFiles(directory=BASE_DIR), name="static")
 
 if __name__ == "__main__":
-    PORT = 8080
     print("\n" + "=" * 65)
     print("🎵 OFFLINE CHORD FINDER & SONG LIBRARY")
     print(f"💻 Local URL:   http://localhost:{PORT}")

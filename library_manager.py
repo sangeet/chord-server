@@ -42,6 +42,35 @@ def compute_song_id(file_bytes=None, file_path=None, filename=""):
 
     return hasher.hexdigest()[:16]
 
+def extract_embedded_lyrics(file_path):
+    """Extract embedded lyrics (LRC or plain) from audio container metadata."""
+    if not file_path or not os.path.exists(file_path):
+        return None
+    try:
+        audio = mutagen.File(file_path)
+        if audio is None:
+            return None
+        # ID3 (MP3)
+        if hasattr(audio, 'tags') and audio.tags and hasattr(audio.tags, 'values'):
+            for tag in audio.tags.values():
+                if hasattr(tag, 'text') and getattr(tag, 'FrameID', None) in ('USLT', 'SYLT'):
+                    t = getattr(tag, 'text', None)
+                    if t:
+                        return str(t)
+        # FLAC / OGG / Vorbis
+        if hasattr(audio, 'tags') and audio.tags:
+            for k in ['lyrics', 'unsyncedlyrics']:
+                if k in audio.tags:
+                    val = audio.tags[k]
+                    return str(val[0] if isinstance(val, (list, tuple)) else val)
+            # MP4 / M4A
+            if '\xa9lyr' in audio.tags:
+                val = audio.tags['\xa9lyr']
+                return str(val[0] if isinstance(val, (list, tuple)) else val)
+    except Exception as e:
+        print(f"Error reading embedded lyrics: {e}")
+    return None
+
 def extract_metadata(file_path, original_filename=""):
     """Extract full ID3/container tags and audio stream properties using Mutagen and PyAV."""
     meta = {
@@ -92,6 +121,12 @@ def extract_metadata(file_path, original_filename=""):
                 if y: meta["year"] = str(y)[:4]
                 g = get_tag('TCON', 'genre', '\xa9gen')
                 if g: meta["genre"] = g
+
+            # Also check for embedded lyrics
+            emb_lyr = extract_embedded_lyrics(file_path)
+            if emb_lyr:
+                meta["has_embedded_lyrics"] = True
+                meta["embedded_lyrics"] = emb_lyr
     except Exception as e:
         print(f"Mutagen tag read error: {e}")
 
@@ -127,6 +162,17 @@ def extract_metadata(file_path, original_filename=""):
 
     return meta
 
+def transcode_to_opus_96k(input_path, output_path):
+    """Transcode any audio format to 96 kbps Opus for ultra-compact storage and fast streaming."""
+    import subprocess
+    cmd = [
+        "ffmpeg", "-y", "-i", input_path,
+        "-c:a", "libopus", "-b:a", "96k",
+        "-v", "error", output_path
+    ]
+    subprocess.run(cmd, check=True)
+    return output_path
+
 def transcode_to_mp3(input_path, output_path, bitrate=320000):
     """Transcode any audio format (including ALAC) to standard 320 kbps MP3 for universal browser playback."""
     import av
@@ -159,41 +205,51 @@ def is_codec_browser_incompatible(file_path):
 def get_streamable_audio_path(song_id):
     """
     Returns (file_path, media_type) guaranteed to be playable in HTML5 browsers.
-    If the audio was saved as ALAC or incompatible format, it provides or creates
-    a 320kbps MP3 version.
+    Prioritizes 96k Opus, falls back to other cached audio or direct source path.
     """
     import glob
-    # If a transcoded .mp3 version already exists, use it
-    mp3_path = os.path.join(AUDIO_DIR, f"{song_id}.mp3")
-    if os.path.exists(mp3_path):
-        return mp3_path, 'audio/mpeg'
 
+    # 1. 96k Opus transcoded version
+    opus_path = os.path.join(AUDIO_DIR, f"{song_id}.opus")
+    if os.path.exists(opus_path):
+        return opus_path, 'audio/ogg; codecs=opus'
+
+    # 2. Existing cached audio in library/audio
     matches = glob.glob(os.path.join(AUDIO_DIR, f"{song_id}.*"))
-    if not matches:
-        return None, None
+    for p in matches:
+        ext = os.path.splitext(p)[1].lower()
+        if ext in ('.mp3', '.m4a', '.wav', '.flac', '.ogg', '.aac', '.webm'):
+            media_types = {
+                '.mp3': 'audio/mpeg',
+                '.m4a': 'audio/mp4',
+                '.wav': 'audio/wav',
+                '.flac': 'audio/flac',
+                '.ogg': 'audio/ogg',
+                '.aac': 'audio/aac',
+                '.webm': 'audio/webm'
+            }
+            return p, media_types.get(ext, 'audio/mpeg')
 
-    orig_path = matches[0]
-    ext = os.path.splitext(orig_path)[1].lower()
+    # 3. Direct streaming from source_path (e.g. for instrumental songs or un-duplicated files)
+    cached = get_cached_song(song_id)
+    if cached:
+        meta = cached.get("metadata", {})
+        source_path = meta.get("source_path")
+        if source_path and os.path.exists(source_path):
+            ext = os.path.splitext(source_path)[1].lower()
+            media_types = {
+                '.mp3': 'audio/mpeg',
+                '.m4a': 'audio/mp4',
+                '.wav': 'audio/wav',
+                '.flac': 'audio/flac',
+                '.ogg': 'audio/ogg',
+                '.opus': 'audio/ogg; codecs=opus',
+                '.aac': 'audio/aac',
+                '.webm': 'audio/webm'
+            }
+            return source_path, media_types.get(ext, 'audio/mpeg')
 
-    # Check if codec is incompatible (like ALAC in .m4a)
-    if is_codec_browser_incompatible(orig_path):
-        print(f"🔄 Transcoding ALAC file {orig_path} to MP3 for browser playback...")
-        try:
-            transcode_to_mp3(orig_path, mp3_path)
-            return mp3_path, 'audio/mpeg'
-        except Exception as e:
-            print(f"Transcoding failed: {e}")
-
-    media_types = {
-        '.mp3': 'audio/mpeg',
-        '.m4a': 'audio/mp4',
-        '.wav': 'audio/wav',
-        '.flac': 'audio/flac',
-        '.ogg': 'audio/ogg',
-        '.aac': 'audio/aac',
-        '.webm': 'audio/webm'
-    }
-    return orig_path, media_types.get(ext, 'application/octet-stream')
+    return None, None
 
 def get_cached_song(song_id):
     """Retrieve full analysis and metadata from JSON cache if present."""
@@ -208,28 +264,40 @@ def get_cached_song(song_id):
             print(f"Error reading cached song {song_id}: {e}")
     return None
 
-def save_song(song_id, analysis_data, audio_path=None, audio_bytes=None, ext=".mp3"):
-    """Persist song analysis and audio file to library."""
-    if not ext.startswith('.'):
-        ext = f".{ext}"
-    target_audio_file = os.path.join(AUDIO_DIR, f"{song_id}{ext}")
+def save_song(song_id, analysis_data, audio_path=None, audio_bytes=None, ext=".mp3", is_instrumental=False):
+    """
+    Persist song analysis and optional audio file to library.
+    Vocal songs are transcoded to compact 96kbps Opus.
+    Instrumental songs are NOT transcoded or duplicated (streamed directly from source).
+    """
+    is_inst = is_instrumental or analysis_data.get("is_instrumental", False) or analysis_data.get("metadata", {}).get("is_instrumental", False)
+    analysis_data["is_instrumental"] = is_inst
 
-    if audio_path and os.path.exists(audio_path) and not os.path.exists(target_audio_file):
-        import shutil
-        shutil.copy2(audio_path, target_audio_file)
-    elif audio_bytes and not os.path.exists(target_audio_file):
-        with open(target_audio_file, 'wb') as f:
-            f.write(audio_bytes)
-
-    # Pre-transcode if codec is incompatible (ALAC) so browser playback is instant
-    if os.path.exists(target_audio_file) and is_codec_browser_incompatible(target_audio_file):
-        mp3_path = os.path.join(AUDIO_DIR, f"{song_id}.mp3")
-        if not os.path.exists(mp3_path):
+    if not is_inst:
+        opus_file = os.path.join(AUDIO_DIR, f"{song_id}.opus")
+        if audio_path and os.path.exists(audio_path) and not os.path.exists(opus_file):
             try:
-                print(f"🔄 Pre-transcoding ALAC audio to universal MP3 for web & tablet...")
-                transcode_to_mp3(target_audio_file, mp3_path)
+                transcode_to_opus_96k(audio_path, opus_file)
             except Exception as e:
-                print(f"Pre-transcoding error: {e}")
+                print(f"⚠️ Opus transcoding failed for {audio_path}: {e}")
+                # Fallback to copy if transcode fails
+                if not ext.startswith('.'): ext = f".{ext}"
+                target_audio_file = os.path.join(AUDIO_DIR, f"{song_id}{ext}")
+                if not os.path.exists(target_audio_file):
+                    import shutil
+                    shutil.copy2(audio_path, target_audio_file)
+        elif audio_bytes and not os.path.exists(opus_file):
+            import tempfile
+            if not ext.startswith('.'): ext = f".{ext}"
+            with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
+                tmp.write(audio_bytes)
+                tmp_p = tmp.name
+            try:
+                transcode_to_opus_96k(tmp_p, opus_file)
+            except Exception as e:
+                print(f"⚠️ Opus transcode from bytes failed: {e}")
+            finally:
+                if os.path.exists(tmp_p): os.remove(tmp_p)
 
     # Attach relative audio URL
     analysis_data["song_id"] = song_id
@@ -244,6 +312,31 @@ def save_song(song_id, analysis_data, audio_path=None, audio_bytes=None, ext=".m
         json.dump(analysis_data, f, indent=2, ensure_ascii=False)
 
     return analysis_data
+
+def toggle_favorite(song_id):
+    """Toggle is_favorite flag for a given song."""
+    json_path = os.path.join(SONGS_DIR, f"{song_id}.json")
+    if not os.path.exists(json_path):
+        return None
+    with open(json_path, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+    cur = data.get("is_favorite", False)
+    data["is_favorite"] = not cur
+    with open(json_path, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    return data["is_favorite"]
+
+def set_favorite(song_id, status=True):
+    """Set is_favorite flag for a given song."""
+    json_path = os.path.join(SONGS_DIR, f"{song_id}.json")
+    if not os.path.exists(json_path):
+        return None
+    with open(json_path, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+    data["is_favorite"] = status
+    with open(json_path, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    return data["is_favorite"]
 
 def update_song_data(song_id, update_fields):
     """Update fields like edited lyrics or modified chords in the saved song JSON."""
@@ -274,6 +367,7 @@ def list_library_songs():
                 with open(json_path, 'r', encoding='utf-8') as f:
                     data = json.load(f)
                     meta = data.get("metadata", {})
+                    has_lyrics = bool(data.get("lrc_lyrics") or meta.get("has_embedded_lyrics") or data.get("lyrics_aligned"))
                     songs.append({
                         "song_id": data.get("song_id", fname[:-5]),
                         "filename": data.get("filename", ""),
@@ -289,7 +383,10 @@ def list_library_songs():
                         "file_size_mb": meta.get("file_size_mb", 0),
                         "bars_count": len(data.get("bars", [])),
                         "audio_url": data.get("audio_url", f"/api/songs/{data.get('song_id', fname[:-5])}/audio"),
-                        "updated_at": data.get("updated_at") or data.get("created_at", "")
+                        "updated_at": data.get("updated_at") or data.get("created_at", ""),
+                        "is_favorite": bool(data.get("is_favorite", False)),
+                        "is_instrumental": bool(data.get("is_instrumental", False) or meta.get("is_instrumental", False)),
+                        "has_lyrics": has_lyrics
                     })
             except Exception as e:
                 print(f"Error loading {fname}: {e}")
