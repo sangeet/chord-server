@@ -62,6 +62,19 @@ async def get_index():
     with open(os.path.join(BASE_DIR, "index.html"), "r", encoding="utf-8") as f:
         return f.read()
 
+@app.api_route("/songs/{song_id}/chart", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def view_clean_chart_endpoint(song_id: str):
+    """
+    Renders a standalone, distraction-free Ultimate Guitar chord chart
+    with live transpose, auto-scroll, and responsive touch layout.
+    """
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found")
+
+    import chart_view
+    return HTMLResponse(chart_view.render_clean_chart_html(song_data))
+
 PORT = int(os.environ.get("CHORD_SERVER_PORT", 8085))
 
 @app.get("/api/lan_info")
