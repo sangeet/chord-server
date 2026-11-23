@@ -138,72 +138,92 @@ def clean_youtube_title(raw_title, uploader=""):
 
     return artist, title
 
-def auto_sync_lyrics_for_song(bars, metadata, original_filename=""):
+def auto_sync_lyrics_for_song(bars, metadata, original_filename="", audio_path=None):
     """
     Attempts to fetch and align lyrics automatically:
     1. Check embedded lyrics from metadata.
     2. If absent, search syncedlyrics online using artist + title.
-    3. Aligns timestamped LRC lyrics directly into bars.
+    3. Aligns timestamped LRC lyrics directly into bars, then automatically
+       runs MMS_FA acoustic forced alignment to snap words into musical bars.
     Returns:
-        dict with updated bars, lrc_lyrics, full_transcript, lyrics_source, lyrics_aligned
+        dict with updated bars, lrc_lyrics, full_transcript, lyrics_source, lyrics_aligned, lyrics_neural_aligned
     """
     import lyrics_transcriber
     import syncedlyrics
 
+    lrc_text = None
+    source = None
+
     # 1. Embedded lyrics
     emb = metadata.get("embedded_lyrics")
     if emb and ("[" in emb and "]" in emb):
-        try:
-            print("📄 Found embedded metadata lyrics, aligning to bars...")
-            b_aligned, full_t = lyrics_transcriber.align_lrc_to_bars(bars, emb)
-            return {
-                "bars": b_aligned,
-                "lrc_lyrics": emb,
-                "full_transcript": full_t,
-                "lyrics_source": "metadata",
-                "lyrics_aligned": True
-            }
-        except Exception as e:
-            print(f"Error aligning embedded lyrics: {e}")
+        lrc_text = emb
+        source = "metadata"
+        print("📄 Found embedded metadata lyrics")
 
     # 2. Online search
-    artist = metadata.get("artist")
-    title = metadata.get("title")
-    query = ""
-    if artist and artist != "Unknown Artist" and title and title != "--":
-        query = f"{artist} - {title}"
-    elif title and title != "--":
-        query = title
-    elif original_filename:
-        query = os.path.splitext(original_filename)[0]
+    if not lrc_text:
+        artist = metadata.get("artist")
+        title = metadata.get("title")
+        query = ""
+        if artist and artist != "Unknown Artist" and title and title != "--":
+            query = f"{artist} - {title}"
+        elif title and title != "--":
+            query = title
+        elif original_filename:
+            query = os.path.splitext(original_filename)[0]
 
-    if query:
-        print(f"🌐 Auto-searching synced lyrics online for '{query}'...")
-        try:
-            lrc_text = syncedlyrics.search(query, synced_only=True)
-            if not lrc_text:
-                lrc_text = syncedlyrics.search(query, synced_only=False)
-            if lrc_text:
-                b_aligned, full_t = lyrics_transcriber.align_lrc_to_bars(bars, lrc_text)
-                print(f"✅ Automatically found and aligned lyrics for '{query}'")
-                return {
-                    "bars": b_aligned,
-                    "lrc_lyrics": lrc_text,
-                    "full_transcript": full_t,
-                    "lyrics_source": "syncedlyrics_api",
-                    "lyrics_aligned": True
-                }
-            else:
-                print(f"ℹ️ No synced lyrics found online for '{query}'")
-        except Exception as e:
-            print(f"Auto-fetch syncedlyrics failed for '{query}': {e}")
+        if query:
+            print(f"🌐 Auto-searching synced lyrics online for '{query}'...")
+            try:
+                lrc_text = syncedlyrics.search(query, synced_only=True)
+                if not lrc_text:
+                    lrc_text = syncedlyrics.search(query, synced_only=False)
+                if lrc_text:
+                    source = "syncedlyrics_api"
+                    print(f"✅ Found lyrics online for '{query}'")
+                else:
+                    print(f"ℹ️ No synced lyrics found online for '{query}'")
+            except Exception as e:
+                print(f"Auto-fetch syncedlyrics failed for '{query}': {e}")
+
+    if lrc_text:
+        # Quick mathematical alignment first
+        b_aligned, full_t = lyrics_transcriber.align_lrc_to_bars(bars, lrc_text)
+        is_neural = False
+
+        # Automatically trigger MMS_FA neural forced alignment if audio file is available
+        if audio_path and os.path.exists(audio_path):
+            try:
+                print("🧠 Auto-triggering Meta MMS_FA acoustic forced alignment...")
+                res_neural = lyrics_transcriber.neural_align_lyrics_to_bars(
+                    audio_path=audio_path,
+                    bars=bars,
+                    lyrics_text=lrc_text
+                )
+                b_aligned = res_neural["bars"]
+                full_t = res_neural["full_transcript"] or full_t
+                is_neural = True
+                print("✅ Auto acoustic forced alignment complete (MMS AI)")
+            except Exception as e:
+                print(f"⚠️ Neural alignment fallback to standard LRC: {e}")
+
+        return {
+            "bars": b_aligned,
+            "lrc_lyrics": lrc_text,
+            "full_transcript": full_t,
+            "lyrics_source": source,
+            "lyrics_aligned": True,
+            "lyrics_neural_aligned": is_neural
+        }
 
     return {
         "bars": bars,
         "lrc_lyrics": "",
         "full_transcript": "",
         "lyrics_source": None,
-        "lyrics_aligned": False
+        "lyrics_aligned": False,
+        "lyrics_neural_aligned": False
     }
 
 @app.post("/api/songs/{song_id}/fetch_syncedlyrics")
@@ -270,8 +290,24 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
             detail=f"No lyrics found for '{query}'. Try varying the title or artist spelling."
         )
 
-    # 3. Align LRC timestamps into musical bars
+    # 3. Align LRC timestamps into musical bars (auto-triggering MMS_FA neural alignment)
     bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(song_data["bars"], lrc_text)
+    is_neural = False
+
+    if audio_path and os.path.exists(audio_path):
+        try:
+            print(f"🧠 Auto-triggering MMS_FA neural forced alignment for {song_id}...")
+            res_neural = lyrics_transcriber.neural_align_lyrics_to_bars(
+                audio_path=audio_path,
+                bars=song_data["bars"],
+                lyrics_text=lrc_text
+            )
+            bars = res_neural["bars"]
+            full_transcript = res_neural["full_transcript"] or full_transcript
+            is_neural = True
+            print("✅ Auto acoustic forced alignment complete (MMS AI)")
+        except Exception as e:
+            print(f"⚠️ Neural alignment fallback to standard LRC: {e}")
 
     # 4. Save and return
     updated = lm.update_song_data(song_id, {
@@ -279,7 +315,8 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
         "lrc_lyrics": lrc_text,
         "full_transcript": full_transcript,
         "lyrics_source": source,
-        "lyrics_aligned": True
+        "lyrics_aligned": True,
+        "lyrics_neural_aligned": is_neural
     })
 
     # Prepare preview snippet
@@ -378,8 +415,8 @@ async def import_youtube_endpoint(payload: dict = Body(...)):
         }
         result["metadata"] = metadata
 
-        # Auto-fetch and sync lyrics online
-        lyrics_res = auto_sync_lyrics_for_song(result["bars"], metadata, result["filename"])
+        # Auto-fetch and sync lyrics online (with automatic MMS_FA neural alignment)
+        lyrics_res = auto_sync_lyrics_for_song(result["bars"], metadata, result["filename"], audio_path=target_opus)
         result.update(lyrics_res)
 
         # Save to library
@@ -603,8 +640,8 @@ async def analyze_file_endpoint(
         result["filename"] = orig_filename
         result["metadata"] = metadata
 
-        # Auto-fetch and sync lyrics (embedded or online)
-        lyrics_res = auto_sync_lyrics_for_song(result["bars"], metadata, orig_filename)
+        # Auto-fetch and sync lyrics (embedded or online, with automatic MMS_FA neural alignment)
+        lyrics_res = auto_sync_lyrics_for_song(result["bars"], metadata, orig_filename, audio_path=tmp_path)
         result.update(lyrics_res)
 
         # 3. Save to persistent file storage
@@ -649,8 +686,8 @@ async def analyze_path_endpoint(payload: dict = Body(...)):
         result["filename"] = filename
         result["metadata"] = metadata
 
-        # Auto-fetch and sync lyrics (embedded or online)
-        lyrics_res = auto_sync_lyrics_for_song(result["bars"], metadata, orig_filename)
+        # Auto-fetch and sync lyrics (embedded or online, with automatic MMS_FA neural alignment)
+        lyrics_res = auto_sync_lyrics_for_song(result["bars"], metadata, filename, audio_path=path)
         result.update(lyrics_res)
 
         saved_data = lm.save_song(

@@ -1712,6 +1712,14 @@ function loadSongIntoWorkspace(songData) {
   // Update Favorite Header Button
   updateHeaderFavButton(Boolean(songData.is_favorite));
 
+  if (songData.lyrics_neural_aligned) {
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "AI Aligned ✓";
+    if (neuralAlignIcon) neuralAlignIcon.textContent = "✅";
+  } else {
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Neural Align";
+    if (neuralAlignIcon) neuralAlignIcon.textContent = "🧠";
+  }
+
   const saveInd = document.getElementById('save-indicator');
   if (saveInd) {
     saveInd.textContent = "✓ Saved to disk";
