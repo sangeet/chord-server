@@ -276,8 +276,104 @@
     }
 
     .input-textarea {
-      min-height: 60px;
+      min-height: 52px;
       resize: vertical;
+    }
+
+    /* Seed Song Picker & Autocomplete */
+    .seed-input-wrapper {
+      position: relative;
+    }
+
+    .autocomplete-dropdown {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: #1e2430;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: var(--radius-md);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+      max-height: 240px;
+      overflow-y: auto;
+      z-index: 70;
+      margin-top: 4px;
+    }
+    .autocomplete-item {
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+    .autocomplete-item:last-child {
+      border-bottom: none;
+    }
+    .autocomplete-item:hover, .autocomplete-item:active {
+      background: var(--surface-hover);
+    }
+    .auto-item-title {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #f1f5f9;
+    }
+    .auto-item-meta {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .selected-seed-card {
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: var(--radius-md);
+      padding: 0.65rem 0.95rem;
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .seed-icon {
+      font-size: 1.25rem;
+      color: var(--primary);
+    }
+    .seed-details {
+      flex: 1;
+      min-width: 0;
+    }
+    .seed-title-text {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #fbbf24;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .seed-artist-text {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .btn-clear-seed {
+      background: rgba(255, 255, 255, 0.1);
+      border: none;
+      color: var(--text-muted);
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      flex-shrink: 0;
+    }
+    .btn-clear-seed:hover {
+      background: rgba(248, 113, 113, 0.2);
+      color: var(--danger);
     }
 
     /* Filter Segments */
@@ -614,13 +710,37 @@
     <!-- Vibe Search Card -->
     <div class="card">
       <div class="card-title">
-        <span>AI Latent Search</span>
-        <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">384-d semantic embedding</span>
+        <span>AI Latent &amp; Song Similarity</span>
+        <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">384-d acoustic embedding</span>
+      </div>
+
+      <!-- Reference Seed Song Section -->
+      <div class="form-group" style="position: relative;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <label class="form-label" for="seed-search-input">Reference Song in Library (Optional)</label>
+          <button class="btn-micro" id="btn-use-playing" onclick="useCurrentlyPlayingSong()" style="color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);">
+            🎧 Use Playing Track
+          </button>
+        </div>
+
+        <div id="seed-input-container" class="seed-input-wrapper">
+          <input type="text" class="input-text" id="seed-search-input" placeholder="Type song or artist to match similarity (e.g. Suna Suna)..." autocomplete="off" oninput="onSeedInput(this.value)">
+          <div id="seed-autocomplete-list" class="autocomplete-dropdown" style="display: none;"></div>
+        </div>
+
+        <div id="selected-seed-card" class="selected-seed-card" style="display: none;">
+          <div class="seed-icon">🎵</div>
+          <div class="seed-details">
+            <div class="seed-title-text" id="seed-title-display">Song Title</div>
+            <div class="seed-artist-text" id="seed-artist-display">Artist • Album</div>
+          </div>
+          <button class="btn-clear-seed" onclick="clearSeedSong()" title="Remove seed song">✕</button>
+        </div>
       </div>
 
       <div class="form-group">
-        <label class="form-label" for="vibe-prompt">Vibe / Mood / Prompt</label>
-        <textarea class="input-text input-textarea" id="vibe-prompt" placeholder="e.g. relaxing wind down sleep, or acoustic late night romantic...">relaxing wind down sleep</textarea>
+        <label class="form-label" for="vibe-prompt">Vibe Prompt / Mood (Optional with Seed)</label>
+        <textarea class="input-text input-textarea" id="vibe-prompt" placeholder="e.g. Hindi romance, late night chill, or acoustic...">Hindi romance</textarea>
       </div>
 
       <div class="filter-grid">
@@ -647,16 +767,16 @@
       <div class="filter-grid">
         <div class="form-group">
           <label class="form-label" for="playlist-name">Playlist Name</label>
-          <input type="text" class="input-text" id="playlist-name" value="Sleep 2">
+          <input type="text" class="input-text" id="playlist-name" value="Suna Suna &amp; Similar">
         </div>
 
         <div class="form-group">
           <label class="form-label" for="max-songs">Max Tracks</label>
           <select class="input-text" id="max-songs" style="padding: 0.72rem 0.85rem;">
             <option value="0">Auto (All Relevant)</option>
-            <option value="20">20 Songs</option>
+            <option value="20" selected>20 Songs</option>
             <option value="35">35 Songs</option>
-            <option value="50" selected>50 Songs</option>
+            <option value="50">50 Songs</option>
             <option value="75">75 Songs</option>
           </select>
         </div>
@@ -706,6 +826,8 @@
     let currentTempo = 'slow';
     let currentVocals = 'vocal_only';
     let candidateTracks = [];
+    let selectedSeedSong = null;
+    let seedSearchTimer = null;
 
     function setTempo(val) {
       currentTempo = val;
@@ -722,6 +844,7 @@
     }
 
     function applyPreset(prompt, name, tempo, vocals) {
+      clearSeedSong();
       document.getElementById('vibe-prompt').value = prompt;
       document.getElementById('playlist-name').value = name;
       setTempo(tempo);
@@ -741,13 +864,111 @@
       }, 3200);
     }
 
+    // Seed Song Autocomplete
+    function onSeedInput(query) {
+      clearTimeout(seedSearchTimer);
+      const listEl = document.getElementById('seed-autocomplete-list');
+      const q = (query || '').trim();
+      if (q.length < 2) {
+        listEl.style.display = 'none';
+        return;
+      }
+
+      seedSearchTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/vibe/library_search?q=${encodeURIComponent(q)}`);
+          if (!res.ok) return;
+          const items = await res.json();
+          if (items.length === 0) {
+            listEl.innerHTML = '<div style="padding: 0.75rem; color: var(--text-muted); font-size: 0.8rem;">No matching songs found in library</div>';
+            listEl.style.display = 'block';
+            return;
+          }
+
+          listEl.innerHTML = items.map(item => `
+            <div class="autocomplete-item" onclick="selectSeedSong(${escapeJsonForAttr(item)})">
+              <div class="auto-item-title">${escapeHtml(item.title)}</div>
+              <div class="auto-item-meta">
+                <span>${escapeHtml(item.artist)}</span>
+                ${item.album ? `<span>&bull; ${escapeHtml(item.album)}</span>` : ''}
+                ${item.bpm ? `<span class="track-tag">${item.bpm} BPM</span>` : ''}
+              </div>
+            </div>
+          `).join('');
+          listEl.style.display = 'block';
+        } catch (e) {}
+      }, 150);
+    }
+
+    function selectSeedSong(item) {
+      selectedSeedSong = item;
+      document.getElementById('seed-search-input').value = '';
+      document.getElementById('seed-autocomplete-list').style.display = 'none';
+      document.getElementById('seed-input-container').style.display = 'none';
+
+      document.getElementById('seed-title-display').textContent = item.title;
+      document.getElementById('seed-artist-display').textContent = `${item.artist}${item.album ? ' • ' + item.album : ''}`;
+      document.getElementById('selected-seed-card').style.display = 'flex';
+
+      const promptInput = document.getElementById('vibe-prompt');
+      const playlistNameInput = document.getElementById('playlist-name');
+      const currentPrompt = promptInput.value.trim();
+
+      if (currentPrompt) {
+        playlistNameInput.value = `${item.title} (${currentPrompt})`;
+      } else {
+        playlistNameInput.value = `${item.title} & Similar`;
+      }
+    }
+
+    function clearSeedSong() {
+      selectedSeedSong = null;
+      document.getElementById('selected-seed-card').style.display = 'none';
+      document.getElementById('seed-input-container').style.display = 'block';
+      document.getElementById('seed-search-input').value = '';
+      document.getElementById('seed-autocomplete-list').style.display = 'none';
+    }
+
+    async function useCurrentlyPlayingSong() {
+      try {
+        const res = await fetch('/api/vibe/player/status');
+        if (!res.ok) throw new Error("Could not check Clementine status");
+        const data = await res.json();
+        if (!data.running || !data.title) {
+          showToast("No active song playing in Clementine.", true);
+          return;
+        }
+
+        const searchRes = await fetch(`/api/vibe/library_search?q=${encodeURIComponent(data.title)}`);
+        if (!searchRes.ok) return;
+        const matches = await searchRes.json();
+        if (matches.length > 0) {
+          selectSeedSong(matches[0]);
+          showToast(`Selected playing track: ${matches[0].title}`);
+        } else {
+          showToast(`Found "${data.title}" in playback, but not in semantic catalog.`, true);
+        }
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    }
+
+    // Close autocomplete on click outside
+    document.addEventListener('click', (e) => {
+      const container = document.getElementById('seed-input-container');
+      const listEl = document.getElementById('seed-autocomplete-list');
+      if (container && !container.contains(e.target)) {
+        listEl.style.display = 'none';
+      }
+    });
+
     async function runSearch() {
       const prompt = document.getElementById('vibe-prompt').value.trim();
       const limit = parseInt(document.getElementById('max-songs').value) || null;
       const searchBtn = document.getElementById('btn-search');
 
-      if (!prompt) {
-        showToast("Please enter a vibe or prompt.", true);
+      if (!prompt && !selectedSeedSong) {
+        showToast("Please enter a vibe prompt or select a reference song.", true);
         return;
       }
 
@@ -755,15 +976,20 @@
       searchBtn.innerHTML = '<span>⏳</span> Searching vector space...';
 
       try {
+        const payload = {
+          prompt: prompt,
+          tempo: currentTempo,
+          instrumental: currentVocals,
+          limit: limit
+        };
+        if (selectedSeedSong) {
+          payload.seed_song_id = selectedSeedSong.id;
+        }
+
         const res = await fetch('/api/vibe/search', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt: prompt,
-            tempo: currentTempo,
-            instrumental: currentVocals,
-            limit: limit
-          })
+          body: JSON.stringify(payload)
         });
 
         if (!res.ok) {
@@ -792,7 +1018,11 @@
       const resultsCount = document.getElementById('results-count');
       const selectedCount = candidateTracks.filter(t => t.selected).length;
 
-      resultsCount.innerHTML = `Found <strong>${candidateTracks.length}</strong> matching songs (Cutoff: ${Math.round((candidateTracks[0]?.score || 0.45) * 100)}%)`;
+      let labelText = `Found <strong>${candidateTracks.length}</strong> matching songs`;
+      if (selectedSeedSong) {
+        labelText += ` similar to <em>${escapeHtml(selectedSeedSong.title)}</em>`;
+      }
+      resultsCount.innerHTML = labelText;
       document.getElementById('selected-badge').textContent = selectedCount;
 
       trackList.innerHTML = candidateTracks.map((t, idx) => `
@@ -904,6 +1134,10 @@
 
     function escapeHtml(str) {
       return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function escapeJsonForAttr(obj) {
+      return JSON.stringify(obj).replace(/"/g, '&quot;');
     }
 
     // Auto-poll Clementine status every 5 seconds

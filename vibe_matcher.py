@@ -39,8 +39,37 @@ def get_catalog_and_vectors():
             raise FileNotFoundError(f"Semantic vectors not found at {VECTORS_FILE}")
     return _items, _vectors, _ids
 
+def search_library_songs(query: str, limit: int = 15) -> List[Dict[str, Any]]:
+    """Fast substring search across titles, artists, and albums for seed track picker."""
+    q = (query or "").lower().strip()
+    if not q:
+        return []
+    items, _, _ = get_catalog_and_vectors()
+    matches = []
+    for s in items:
+        title = s.get("title", "")
+        artist = s.get("artist", "")
+        album = s.get("album", "")
+        if q in title.lower() or q in artist.lower() or q in album.lower():
+            af = s.get("audio_features", {}) or {}
+            prof = s.get("profile", {}) or {}
+            matches.append({
+                "id": s.get("id"),
+                "title": title,
+                "artist": artist,
+                "album": album,
+                "bpm": af.get("bpm"),
+                "key": af.get("key", "N/A"),
+                "genre": prof.get("origin_genre", s.get("genre", "")),
+                "is_instrumental": s.get("is_instrumental", False)
+            })
+            if len(matches) >= limit:
+                break
+    return matches
+
 def search_vibe_tracks(
-    prompt: str,
+    prompt: Optional[str] = None,
+    seed_song_id: Optional[Any] = None,
     artist_filter: Optional[str] = None,
     key_filter: Optional[str] = None,
     tempo_filter: Optional[str] = None,
@@ -49,24 +78,66 @@ def search_vibe_tracks(
     min_score: Optional[float] = None
 ) -> Dict[str, Any]:
     items, vectors, ids = get_catalog_and_vectors()
+    clean_prompt = (prompt or "").strip()
+
+    seed_idx = None
+    seed_song = None
+    if seed_song_id is not None:
+        str_id = str(seed_song_id).strip()
+        for i, s in enumerate(items):
+            if str(s.get("id")) == str_id:
+                seed_idx = i
+                seed_song = s
+                break
+
+    if seed_idx is None and not clean_prompt:
+        raise ValueError("Either a prompt or a seed song must be provided.")
+
     model = get_model()
-    q_vec = list(model.embed([prompt]))[0]
+    
+    if seed_idx is not None and clean_prompt:
+        # Hybrid embedding: 65% seed song + 35% text prompt
+        seed_vec = vectors[seed_idx]
+        p_vec = list(model.embed([clean_prompt]))[0]
+        q_vec = 0.65 * seed_vec + 0.35 * p_vec
+        q_vec = q_vec / np.linalg.norm(q_vec)
+    elif seed_idx is not None:
+        # Pure song similarity
+        q_vec = vectors[seed_idx]
+    else:
+        # Pure text prompt
+        q_vec = list(model.embed([clean_prompt]))[0]
 
     scores = np.dot(vectors, q_vec)
     sorted_indices = np.argsort(scores)[::-1]
 
-    top_score = float(scores[sorted_indices[0]]) if len(sorted_indices) > 0 else 0.0
+    # Calculate top score (excluding seed song if present)
+    candidate_top = None
+    for idx in sorted_indices:
+        if seed_idx is not None and idx == seed_idx:
+            continue
+        candidate_top = float(scores[idx])
+        break
+
+    top_score = candidate_top if candidate_top is not None else 0.50
 
     if min_score is not None:
         effective_cutoff = min_score
     else:
-        if top_score >= 0.50:
-            effective_cutoff = max(0.42, top_score - 0.10)
+        # For seed song similarity, scores naturally sit higher (0.65 - 0.85)
+        if seed_idx is not None:
+            effective_cutoff = max(0.55, top_score - 0.12)
         else:
-            effective_cutoff = max(0.38, top_score - 0.08)
+            if top_score >= 0.50:
+                effective_cutoff = max(0.42, top_score - 0.10)
+            else:
+                effective_cutoff = max(0.38, top_score - 0.08)
 
     results = []
     for idx in sorted_indices:
+        if seed_idx is not None and idx == seed_idx:
+            continue # Exclude the seed song itself
+
         s = items[idx]
         if artist_filter and artist_filter.lower() not in s.get("artist", "").lower():
             continue
@@ -138,8 +209,18 @@ def search_vibe_tracks(
         if limit and len(results) >= limit:
             break
 
+    seed_info = None
+    if seed_song is not None:
+        seed_info = {
+            "id": seed_song.get("id"),
+            "title": seed_song.get("title"),
+            "artist": seed_song.get("artist"),
+            "album": seed_song.get("album")
+        }
+
     return {
-        "prompt": prompt,
+        "prompt": clean_prompt,
+        "seed_song": seed_info,
         "total_matched": len(results),
         "top_score": round(top_score, 3),
         "cutoff": round(effective_cutoff, 3),

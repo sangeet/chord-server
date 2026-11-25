@@ -99,14 +99,21 @@ async def get_vibe_mobile_ui():
     with open(vibe_path, "r", encoding="utf-8") as f:
         return f.read()
 
+@app.get("/api/vibe/library_search")
+async def api_vibe_library_search(q: str = ""):
+    matches = vibe_matcher.search_library_songs(query=q, limit=15)
+    return JSONResponse(matches)
+
 @app.post("/api/vibe/search")
 async def api_vibe_search(payload: dict = Body(...)):
     prompt = payload.get("prompt", "").strip()
-    if not prompt:
-        raise HTTPException(status_code=400, detail="Prompt is required")
+    seed_song_id = payload.get("seed_song_id")
+    if not prompt and not seed_song_id:
+        raise HTTPException(status_code=400, detail="Either a prompt or seed song is required")
     try:
         results = vibe_matcher.search_vibe_tracks(
             prompt=prompt,
+            seed_song_id=seed_song_id,
             artist_filter=payload.get("artist"),
             key_filter=payload.get("key"),
             tempo_filter=payload.get("tempo"),
