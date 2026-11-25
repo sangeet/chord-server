@@ -109,6 +109,24 @@ def search_vibe_tracks(
         q_vec = list(model.embed([clean_prompt]))[0]
 
     scores = np.dot(vectors, q_vec)
+
+    # Blend acoustic spectrum similarity (RMS energy + spectral brightness) when a seed song is used
+    if seed_song is not None:
+        s_af = seed_song.get("audio_features", {}) or {}
+        s_rms = s_af.get("rms_energy")
+        s_bright = s_af.get("brightness_hz")
+        if s_rms is not None and s_bright is not None:
+            blended_scores = np.copy(scores)
+            for i, item in enumerate(items):
+                af = item.get("audio_features", {}) or {}
+                rms = af.get("rms_energy", s_rms)
+                bright = af.get("brightness_hz", s_bright)
+                rms_diff = abs(rms - s_rms) / 0.15
+                bright_diff = abs(bright - s_bright) / 1500.0
+                acoustic_sim = max(0.0, 1.0 - 0.5 * (rms_diff + bright_diff))
+                blended_scores[i] = 0.65 * float(scores[i]) + 0.35 * acoustic_sim
+            scores = blended_scores
+
     sorted_indices = np.argsort(scores)[::-1]
 
     # Calculate top score (excluding seed song if present)
