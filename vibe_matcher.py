@@ -134,9 +134,29 @@ def search_vibe_tracks(
                 effective_cutoff = max(0.38, top_score - 0.08)
 
     results = []
+    if seed_song is not None:
+        af = seed_song.get("audio_features", {}) or {}
+        prof = seed_song.get("profile", {}) or {}
+        results.append({
+            "id": seed_song.get("id"),
+            "title": seed_song.get("title", "Unknown"),
+            "artist": seed_song.get("artist", "Unknown"),
+            "album": seed_song.get("album", ""),
+            "path": seed_song.get("path", ""),
+            "score": 1.0,
+            "match_pct": 100,
+            "bpm": af.get("bpm"),
+            "key": af.get("key", "N/A"),
+            "language": prof.get("language", ""),
+            "style": prof.get("origin_genre", seed_song.get("genre", "")),
+            "mood": prof.get("mood", ""),
+            "vibe_summary": prof.get("vibe_summary", seed_song.get("vibe", "")),
+            "is_instrumental": seed_song.get("is_instrumental", False)
+        })
+
     for idx in sorted_indices:
         if seed_idx is not None and idx == seed_idx:
-            continue # Exclude the seed song itself
+            continue # Already prepended as the first track
 
         s = items[idx]
         if artist_filter and artist_filter.lower() not in s.get("artist", "").lower():
