@@ -110,12 +110,33 @@ def search_vibe_tracks(
 
     scores = np.dot(vectors, q_vec)
 
-    # Blend acoustic spectrum similarity (RMS energy + spectral brightness) when a seed song is used
+    # Blend true audio spectrum similarity (35-d MFCC + spectral contrast + percussive/onset density)
+    # when a seed song is used, falling back to RMS + brightness if audio_vector is absent.
     if seed_song is not None:
         s_af = seed_song.get("audio_features", {}) or {}
+        s_avec = s_af.get("audio_vector")
         s_rms = s_af.get("rms_energy")
         s_bright = s_af.get("brightness_hz")
-        if s_rms is not None and s_bright is not None:
+
+        audio_weight = 0.40 if clean_prompt else 0.50
+        text_weight = 1.0 - audio_weight
+
+        if s_avec is not None:
+            s_avec_np = np.array(s_avec, dtype=np.float32)
+            s_norm = np.linalg.norm(s_avec_np) + 1e-8
+            blended_scores = np.copy(scores)
+            for i, item in enumerate(items):
+                af = item.get("audio_features", {}) or {}
+                avec = af.get("audio_vector")
+                if avec is not None:
+                    avec_np = np.array(avec, dtype=np.float32)
+                    a_sim = float(np.dot(s_avec_np, avec_np) / (s_norm * (np.linalg.norm(avec_np) + 1e-8)))
+                    a_sim = max(0.0, a_sim)
+                else:
+                    a_sim = float(scores[i])
+                blended_scores[i] = text_weight * float(scores[i]) + audio_weight * a_sim
+            scores = blended_scores
+        elif s_rms is not None and s_bright is not None:
             blended_scores = np.copy(scores)
             for i, item in enumerate(items):
                 af = item.get("audio_features", {}) or {}
