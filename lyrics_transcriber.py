@@ -29,6 +29,20 @@ def get_mms_bundle():
         print("✅ MMS_FA model ready for acoustic alignment.")
     return _mms_model, _mms_tokenizer, _mms_aligner
 
+def unload_mms_bundle():
+    """Unload MMS_FA model and trim glibc/PyTorch CPU memory arenas."""
+    global _mms_model, _mms_tokenizer, _mms_aligner
+    _mms_model = None
+    _mms_tokenizer = None
+    _mms_aligner = None
+    import gc
+    gc.collect()
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
 def load_audio_mono_16k(path):
     """Decode any audio format directly to 16kHz mono float32 numpy array using PyAV."""
     container = av.open(path)
@@ -469,6 +483,10 @@ def neural_align_lyrics_to_bars(audio_path, bars, lyrics_text, progress_callback
     # 3. Slot into musical bars with pickup snapping and rest-bar protection
     updated_bars = slot_words_into_bars(aligned_words, bars)
     full_transcript = "\n".join(plain_lines)
+
+    # Free MMS_FA model and audio tensor so idle server stays lightweight (~500 MB)
+    model = tokenizer = aligner = audio_tensor = None
+    unload_mms_bundle()
 
     print(f"✅ Successfully aligned {len(aligned_words)} words to musical bars.")
     return {
