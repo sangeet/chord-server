@@ -2572,3 +2572,81 @@
       color: var(--text-main);
       border-color: var(--text-muted);
     }
+
+    .app-confirm-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(0, 0, 0, 0.52);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      backdrop-filter: blur(2px);
+    }
+
+    .app-confirm-card {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel, #1e242b);
+      color: var(--text-main);
+      padding: 1.15rem 1.25rem;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+    }
+
+    body.light-theme .app-confirm-card {
+      background: #f5ecda;
+      border-color: #c8b28e;
+      color: #2a1d12;
+      box-shadow: 0 18px 48px rgba(42, 29, 18, 0.22);
+    }
+
+    .app-confirm-title {
+      margin: 0 0 0.5rem;
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .app-confirm-message {
+      margin: 0 0 1.1rem;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: var(--text-muted);
+      white-space: pre-line;
+    }
+
+    .app-confirm-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.5rem;
+    }
+
+    .app-confirm-actions .btn-micro {
+      height: 32px;
+      padding: 0 0.9rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .app-confirm-ok {
+      background: #b46515;
+      border-color: #b46515;
+      color: #fff;
+    }
+
+    .app-confirm-ok:hover {
+      background: #9a540f;
+    }
+
+    .app-confirm-ok.is-danger {
+      background: #dc2626;
+      border-color: #dc2626;
+      color: #fff;
+    }
+
+    .app-confirm-ok.is-danger:hover {
+      background: #b91c1c;
+    }

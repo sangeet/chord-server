@@ -1998,13 +1998,59 @@ document.getElementById('btn-snap-playhead')?.addEventListener('click', () => {
   searchLyricStatus.innerHTML = `🎯 Snapped line 1 to playhead <strong>(${formatTime(currentPlayTime)})</strong>! All lines shifted by <strong>${delta > 0 ? '+' : ''}${delta.toFixed(2)}s</strong>. Click "Apply & Sync to Music" to update.`;
 });
 
+function appConfirm({ title = 'Confirm', message = '', okText = 'Continue', cancelText = 'Cancel', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('app-confirm-modal');
+    const titleEl = document.getElementById('app-confirm-title');
+    const msgEl = document.getElementById('app-confirm-message');
+    const okBtn = document.getElementById('app-confirm-ok');
+    const cancelBtn = document.getElementById('app-confirm-cancel');
+    if (!modal || !titleEl || !msgEl || !okBtn || !cancelBtn) {
+      resolve(true);
+      return;
+    }
+    titleEl.textContent = title;
+    msgEl.textContent = message;
+    okBtn.textContent = okText;
+    cancelBtn.textContent = cancelText;
+    okBtn.classList.toggle('is-danger', Boolean(danger));
+    modal.style.display = 'flex';
+    okBtn.focus();
+
+    const cleanup = (result) => {
+      modal.style.display = 'none';
+      okBtn.removeEventListener('click', onOk);
+      cancelBtn.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKey);
+      resolve(result);
+    };
+    const onOk = () => cleanup(true);
+    const onCancel = () => cleanup(false);
+    const onBackdrop = (e) => { if (e.target === modal) cleanup(false); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); cleanup(false); }
+      else if (e.key === 'Enter') { e.preventDefault(); cleanup(true); }
+    };
+    okBtn.addEventListener('click', onOk);
+    cancelBtn.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKey);
+  });
+}
+
 // --- Delete Song Functionality ---
 async function deleteSong(songId, songTitle) {
   if (!songId) return;
   const s = librarySongs.find(x => x.song_id === songId);
   const name = songTitle || (s ? (s.title || s.filename) : 'this song');
 
-  const ok = confirm(`Permanently delete "${name}" from your library?\n\nThis will remove the chord analysis and audio file from disk.`);
+  const ok = await appConfirm({
+    title: 'Delete Song',
+    message: `Permanently delete "${name}" from your library?\n\nThis will remove the chord analysis and audio file from disk.`,
+    okText: 'Delete',
+    danger: true,
+  });
   if (!ok) return;
 
   try {
@@ -3318,7 +3364,15 @@ function switchStemMode(mode) {
 document.getElementById('btn-separate-stems')?.addEventListener('click', async () => {
   if (!currentSong || !currentSong.song_id) return;
   const songId = currentSong.song_id;
-  const force = Boolean(currentStemStatus && currentStemStatus.available && confirm('Stems already exist for this song. Re-separate them?'));
+  const force = Boolean(
+    currentStemStatus &&
+    currentStemStatus.available &&
+    await appConfirm({
+      title: 'Re-separate Stems',
+      message: 'Stems already exist for this song. Re-separate them now?',
+      okText: 'Re-separate',
+    })
+  );
   if (currentStemStatus && currentStemStatus.available && !force) return;
 
   setStemButtonsUI({ ...(currentStemStatus || {}), in_progress: true });
@@ -3583,11 +3637,15 @@ document.getElementById('btn-deep-realign')?.addEventListener('click', async () 
   if (!currentSong || !currentSong.song_id) return;
   const songId = currentSong.song_id;
   const usesVox = Boolean(currentStemStatus && currentStemStatus.available);
-  const ok = confirm(
-    `Run global MMS_FA alignment ignoring all LRC timestamps?\n\n` +
-    `Audio source: ${usesVox ? 'Isolated vocals.opus stem (best accuracy)' : 'Full mix (separate stems first for best results on dense/EDM tracks)'}\n` +
-    `Estimated time: ~50–80s on CPU.`
-  );
+  const ok = await appConfirm({
+    title: 'Deep Align (Ignore LRC)',
+    message:
+      `Run global MMS_FA alignment ignoring all LRC timestamps?\n\n` +
+      `Audio source: ${usesVox ? 'Isolated vocals.opus stem (best accuracy)' : 'Full mix (separate stems first for best results)'}\n` +
+      `Estimated time: ~50–80s on CPU.\n\n` +
+      `Your existing alignment stays saved so you can switch back anytime.`,
+    okText: 'Run Deep Align',
+  });
   if (!ok) return;
 
   try {
@@ -4484,20 +4542,24 @@ asrTranscribeBtn?.addEventListener('click', async () => {
   if (!currentSong?.song_id) return;
   const hasStems = Boolean(currentStemStatus && currentStemStatus.available);
   if (!hasStems) {
-    const okStems = confirm(
-      'Offline transcription requires separated vocal stems for usable accuracy.\n\n' +
-      'Separate stems for this song now?'
-    );
+    const okStems = await appConfirm({
+      title: 'Separate Stems First',
+      message: 'Offline transcription requires separated vocal stems for usable accuracy.\n\nSeparate stems for this song now?',
+      okText: 'Separate Stems',
+    });
     if (okStems) asrSeparateStemsBtn?.click();
     return;
   }
   const modelKey = asrModelSelect?.value || '0.6b';
   const info = asrModelsCache.find(m => m.key === modelKey);
   if (info && !info.cached) {
-    const ok = confirm(
-      `Download ${info.label} (${info.size_label}) for offline transcription?\n\n` +
-      `This is a one-time download. After it finishes, transcription runs fully offline on CPU.`
-    );
+    const ok = await appConfirm({
+      title: `Download ${info.label}`,
+      message:
+        `Download ${info.label} (${info.size_label}) for offline transcription?\n\n` +
+        `This is a one-time download. After it finishes, transcription runs fully offline on CPU.`,
+      okText: 'Download & Transcribe',
+    });
     if (!ok) return;
   }
 

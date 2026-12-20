@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261221j">
+  <link rel="stylesheet" href="/static/style.css?v=20261221k">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -575,6 +575,18 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261221j" defer></script>
+<!-- Reusable In-App Confirm Dialog (replaces browser confirm/alert popups) -->
+<div id="app-confirm-modal" class="app-confirm-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="app-confirm-title">
+  <div class="app-confirm-card">
+    <h3 id="app-confirm-title" class="app-confirm-title">Confirm</h3>
+    <p id="app-confirm-message" class="app-confirm-message"></p>
+    <div class="app-confirm-actions">
+      <button type="button" class="btn-micro" id="app-confirm-cancel">Cancel</button>
+      <button type="button" class="btn-micro app-confirm-ok" id="app-confirm-ok">Continue</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/app.js?v=20261221k" defer></script>
 </body>
 </html>
