@@ -2423,22 +2423,33 @@
     .stem-banner-row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 0.6rem;
+      justify-content: flex-start;
+      gap: 0.65rem;
       flex-wrap: wrap;
     }
 
     .stem-banner-text {
-      font-size: 0.8rem;
+      font-size: 0.82rem;
       font-weight: 600;
       color: var(--text-main);
+      margin-right: auto;
     }
 
     .stem-banner-actions {
       display: inline-flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: 0.45rem;
       flex-wrap: wrap;
+    }
+
+    .stem-banner-actions .btn-micro {
+      height: 28px;
+      padding: 0 0.7rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      color: var(--text-main);
+      font-weight: 600;
     }
 
     .stem-banner-dismiss {
@@ -2446,8 +2457,10 @@
       border: none;
       color: var(--text-muted);
       cursor: pointer;
-      font-size: 0.85rem;
-      padding: 0 0.25rem;
+      font-size: 0.9rem;
+      line-height: 1;
+      padding: 0.25rem 0.35rem;
+      margin-left: 0.1rem;
     }
 
     .stem-banner-bar-wrap {
