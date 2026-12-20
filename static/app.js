@@ -9,6 +9,22 @@ let currentFilter = 'all';
 let filterOnlyLyrics = false;
 let filterOnlyStems = false;
 
+// Remote Audio State (declared at top to avoid TDZ when songs load early)
+let remoteRole = sessionStorage.getItem('chord_remote_role') || 'off'; // 'off' | 'speaker' | 'remote'
+let remoteWs = null;
+let remoteReconnectTimer = null;
+let remoteStateTimer = null;
+let remoteSpeakerConnected = false;
+let remoteCount = 0;
+let remoteState = {
+  song_id: null,
+  playing: false,
+  currentTime: 0,
+  duration: 0,
+  stemMode: 'full',
+  muted: false,
+};
+
 // Theme initialization
 const savedTheme = localStorage.getItem('app_theme');
 if (savedTheme === 'light') {
@@ -3842,20 +3858,7 @@ document.addEventListener('keydown', (e) => {
 // ==========================================
 // Remote Audio Output (PC Speaker <-> Tablet Remote via /ws/remote)
 // ==========================================
-let remoteRole = sessionStorage.getItem('chord_remote_role') || 'off'; // 'off' | 'speaker' | 'remote'
-let remoteWs = null;
-let remoteReconnectTimer = null;
-let remoteStateTimer = null;
-let remoteSpeakerConnected = false;
-let remoteCount = 0;
-let remoteState = {
-  song_id: null,
-  playing: false,
-  currentTime: 0,
-  duration: 0,
-  stemMode: 'full',
-  muted: false,
-};
+// (remoteRole/remoteState declared at top of file)
 
 const remoteStatusPill = document.getElementById('remote-status-pill');
 const btnRemoteSpeaker = document.getElementById('btn-remote-speaker');
