@@ -1441,6 +1441,32 @@
       border: 1px solid rgba(245, 158, 11, 0.35);
     }
 
+    .view-mode-switcher {
+      border-bottom: none !important;
+      padding-bottom: 0 !important;
+      margin-bottom: 0 !important;
+      align-items: center;
+    }
+
+    #btn-accidental-toggle {
+      padding: 0.22rem 0.6rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      line-height: 1.2;
+      border-radius: 4px;
+      height: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      align-self: center;
+    }
+    .tab-btn {
+      line-height: 1.2;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+    }
+
     /* Ultimate Guitar Chart Editor */
     .chart-container {
       background: #0d0f12;
