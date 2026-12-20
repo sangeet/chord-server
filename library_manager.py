@@ -464,16 +464,10 @@ def list_library_songs():
     songs.sort(key=lambda s: s["updated_at"], reverse=True)
     return songs
 
-PROTECTED_SONG_IDS = {"637b804c4962f919", "9abeda752646e588"}
-
 def delete_song(song_id):
     """
     Permanently delete a song JSON and associated audio files from disk.
-    Protected handcrafted songs are strictly blocked from deletion.
     """
-    if song_id in PROTECTED_SONG_IDS:
-        raise ValueError(f"Song {song_id} is a protected handcrafted arrangement and cannot be deleted.")
-
     json_path = os.path.join(SONGS_DIR, f"{song_id}.json")
     deleted = False
 

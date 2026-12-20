@@ -450,7 +450,7 @@ async function loadSongLibrary() {
     updateFilterCounts();
     applyLibraryFilters();
 
-    // Check if URL specifies a song ID e.g. /songs/637b804c4962f919/canvas or /songs/637b804c4962f919/chart
+    // Check if URL specifies a song ID e.g. /songs/<song_id>/canvas or /songs/<song_id>/chart
     const pathSegments = window.location.pathname.split('/').filter(Boolean);
     if (pathSegments.length >= 2 && pathSegments[0] === 'songs') {
       const targetId = pathSegments[1];
@@ -1981,11 +1981,6 @@ async function deleteSong(songId, songTitle) {
   if (!songId) return;
   const s = librarySongs.find(x => x.song_id === songId);
   const name = songTitle || (s ? (s.title || s.filename) : 'this song');
-
-  if (songId === "637b804c4962f919" || songId === "9abeda752646e588") {
-    alert(`"${name}" is a protected handcrafted arrangement and cannot be deleted.`);
-    return;
-  }
 
   const ok = confirm(`Permanently delete "${name}" from your library?\n\nThis will remove the chord analysis and audio file from disk.`);
   if (!ok) return;

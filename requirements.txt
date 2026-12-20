@@ -1,0 +1,47 @@
+# Core web server & WebSocket remote audio relay
+fastapi>=0.115.0
+uvicorn>=0.30.0
+websockets>=13.0
+python-multipart>=0.0.9
+
+# Audio analysis, chord recognition (BTC) & lyric forced alignment (MMS_FA)
+# Note: install CPU wheels on machines without CUDA if desired:
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2.0
+torchaudio>=2.2.0
+numpy>=1.26.0
+scipy>=1.11.0
+librosa>=0.10.2
+soundfile>=0.12.1
+mutagen>=1.47.0
+pyyaml>=6.0.1
+
+# Online YouTube import & synced lyrics search
+yt-dlp>=2024.10.0
+syncedlyrics>=1.0.0
+
+# Direct vector PDF export (desktop & iOS Safari safe)
+reportlab>=4.2.0
+pillow>=10.0.0
+
+# --- Stem Separation (ONNX MDX-Net) ---
+# Recommended: install audio-separator with --no-deps to avoid compiling `diffq`
+# (which requires python3-dev / C headers and is only needed for Demucs models,
+# NOT for the UVR-MDX-NET-Inst_HQ_3.onnx model used by this app).
+#
+#   pip install --no-deps audio-separator>=0.40.0
+#   pip install onnxruntime onnx audioread pydub resampy "samplerate==0.1.0" \
+#               einops julius beartype ml-collections absl-py rotary-embedding-torch
+#   # On Python 3.13+: also install onnx2torch-py313 (or onnx2torch on Python 3.11/3.12)
+onnxruntime>=1.18.0
+onnx>=1.16.0
+audioread>=3.0.0
+pydub>=0.25.1
+resampy>=0.4.3
+samplerate==0.1.0
+einops>=0.7.0
+julius>=0.2.7
+beartype>=0.18.0
+ml-collections>=0.1.1
+absl-py>=2.0.0
+rotary-embedding-torch>=0.5.0
