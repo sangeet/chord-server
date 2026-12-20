@@ -1368,7 +1368,7 @@ function updateTextOutputs() {
 
   // 1. Authentic Ultimate Guitar Plain Text Format (with natural 2-bar line wrapping)
   const displayKey = formatChordAccidental(currentSong.key || 'D');
-  let ugText = `${songTitle} - Chords\nby ${songArtist}\nKey: ${displayKey} | Tempo: ${currentSong.bpm || '--'} BPM | Tuning: Standard (E A D G B E)\n\n`;
+  let ugText = `${songTitle} - Chords\nby ${songArtist}\nKey: ${displayKey} | Tempo: ${currentSong.bpm || '--'} BPM\n\n`;
 
   const phrases = chunkBarsForUG(bars);
   const renderedRows = [];
@@ -1487,7 +1487,6 @@ function updateTextOutputs() {
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
           <span class="badge-mini key-badge" style="cursor: pointer;" title="Click to toggle Flats (♭) / Sharps (♯)">Key: ${escapeHtml(formatChordAccidental(currentSong.key || '--'))}</span>
           <span class="badge-mini">Tempo: ${escapeHtml(String(currentSong.bpm || '--'))} BPM</span>
-          <span class="badge-mini">Tuning: Standard (E A D G B E)</span>
         </div>
       </div>
       <div>${renderedRows.join('')}</div>

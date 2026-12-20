@@ -126,7 +126,7 @@ def generate_ug_text(song_data, accidental='flat', semitones=0):
     out = []
     out.append(f"{title} - Chords")
     out.append(f"by {artist}")
-    out.append(f"Key: {key} | Tempo: {bpm} BPM | Tuning: Standard (E A D G B E)\n")
+    out.append(f"Key: {key} | Tempo: {bpm} BPM\n")
     
     phrases = chunk_bars_into_ug_phrases(bars)
     prev_phrase = None
@@ -1185,7 +1185,6 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
           <div class="meta-pills">
             <span class="pill" id="meta-key-pill" title="Click to toggle Flats / Sharps" style="cursor: pointer;">Key: {html.escape(key)}</span>
             <span class="pill">Tempo: {html.escape(str(bpm))} BPM</span>
-            <span class="pill">Tuning: Standard (E A D G B E)</span>
           </div>
         </div>
 
@@ -1289,7 +1288,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       const out = [
         `${{title}} - Chords`,
         `by ${{artist}}`,
-        `Key: ${{key}} | Tempo: ${{bpm}} BPM | Tuning: Standard (E A D G B E)\n`
+        `Key: ${{key}} | Tempo: ${{bpm}} BPM\n`
       ];
 
       const phrases = [];
