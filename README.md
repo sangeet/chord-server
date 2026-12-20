@@ -112,14 +112,6 @@ Songs, audio, and stems persist in `./library`, and downloaded models persist in
 
 ---
 
-## Configuration (Optional)
-
-| Environment Variable | Default | Description |
-|---|---|---|
-| `PROTECTED_SONG_IDS` | *(empty)* | Comma-separated list of song IDs blocked from deletion in the UI/API. |
-
----
-
 ## License & Attributions
 
 Released under the [MIT License](LICENSE).

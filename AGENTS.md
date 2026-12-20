@@ -18,7 +18,7 @@ Self-hosted LAN web application for offline neural chord recognition (BTC), voca
 
 ## Key Files
 - `server.py` — FastAPI backend, `/static` mount, `/ws/remote` WebSocket relay (`RemoteAudioHub`), audio/stem range streaming, lyrics fetch/shift/align, batch stem endpoints, PDF export.
-- `library_manager.py` — Song JSON persistence, metadata extraction, `list_library_songs()`, cleanup on delete, env-configured `PROTECTED_SONG_IDS`.
+- `library_manager.py` — Song JSON persistence, metadata extraction, `list_library_songs()`, cleanup on delete.
 - `stem_separator.py` — Subprocess-based ONNX MDX-Net (`UVR-MDX-NET-Inst_HQ_3.onnx`) stem separator outputting cached 96k Opus to `library/stems/<song_id>/{vocals,instrumental}.opus` with live `tqdm` progress parsing and sequential batch queue.
 - `lyrics_transcriber.py` — LRC parser/sanitizer, `shift_lrc_timestamps(scope="all"|"after"|"before")`, LRC-anchored MMS_FA (`neural_align_lyrics_to_bars`), and vocal-gated global whole-song MMS_FA (`deep_align_lyrics_to_bars`).
 - `pdf_exporter.py` — Server-side ReportLab vector PDF exporter matching Sheet view line grouping.
