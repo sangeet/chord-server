@@ -2420,6 +2420,11 @@
       background: rgba(22, 163, 74, 0.1);
     }
 
+    .stem-progress-banner.is-error {
+      border-color: #ef4444;
+      background: rgba(239, 68, 68, 0.1);
+    }
+
     .stem-banner-row {
       display: flex;
       align-items: center;

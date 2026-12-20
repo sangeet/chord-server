@@ -2091,8 +2091,9 @@ async function runLrcAnchoredNeuralAlign() {
               saveInd.className = "save-indicator saving";
             }
             neuralAlignBtnText.textContent = item.phase === 'model' ? 'Loading AI...' : 'Decoding...';
+            showTaskBanner(item.message || (item.phase === 'model' ? 'Loading MMS_FA model…' : 'Decoding audio…'), item.phase === 'model' ? 10 : 20, 'progress');
           } else if (item.phase === 'aligning') {
-            const shortLine = item.line.length > 28 ? item.line.substring(0, 28) + '…' : item.line;
+            const shortLine = item.line.length > 36 ? item.line.substring(0, 36) + '…' : item.line;
             if (saveInd) {
               saveInd.textContent = `⏳ ${item.pct}% [${item.current}/${item.total}]: "${shortLine}"`;
               saveInd.className = "save-indicator saving";
@@ -2101,14 +2102,21 @@ async function runLrcAnchoredNeuralAlign() {
               saveStat.textContent = `Aligning line ${item.current}/${item.total} (${item.pct}%)`;
             }
             neuralAlignBtnText.textContent = `${item.pct}% (${item.current}/${item.total})`;
+            showTaskBanner(`Aligning lyrics — ${item.pct}% (${item.current}/${item.total}): "${shortLine}"`, item.pct, 'progress');
           } else if (item.phase === 'slotting') {
             if (saveInd) {
               saveInd.textContent = `⏳ ${item.message}`;
             }
             neuralAlignBtnText.textContent = 'Snapping...';
+            showTaskBanner(item.message || 'Snapping words into chord bars…', 95, 'progress');
           } else if (item.phase === 'done') {
             updatedSong = item.song;
+            showTaskBanner('✓ LRC alignment complete!', 100, 'ready');
+            setTimeout(() => {
+              if (!currentStemStatus?.in_progress) hideTaskBanner();
+            }, 3500);
           } else if (item.phase === 'error') {
+            showTaskBanner(`Alignment failed: ${item.error || 'Alignment error'}`, 100, 'error');
             throw new Error(item.error || 'Alignment error');
           }
         } catch (e) {
@@ -2961,6 +2969,33 @@ function songHasAnyLyrics(song) {
   return false;
 }
 
+function showTaskBanner(message, pct = 0, variant = 'progress') {
+  const banner = document.getElementById('stem-progress-banner');
+  const textEl = document.getElementById('stem-banner-text');
+  const barWrap = document.getElementById('stem-banner-bar-wrap');
+  const barEl = document.getElementById('stem-banner-bar');
+  const actionsEl = document.getElementById('stem-banner-actions');
+  const dismissBtn = document.getElementById('stem-banner-dismiss');
+  if (!banner || !textEl) return;
+
+  banner.style.display = 'block';
+  banner.classList.toggle('is-ready', variant === 'ready');
+  banner.classList.toggle('is-error', variant === 'error');
+  textEl.textContent = message;
+  if (actionsEl) actionsEl.style.display = 'none';
+  if (dismissBtn) dismissBtn.style.display = (variant === 'ready' || variant === 'error') ? 'inline-block' : 'none';
+  if (barWrap) barWrap.style.display = (variant === 'progress') ? 'block' : 'none';
+  if (barEl) {
+    barEl.style.backgroundColor = variant === 'error' ? '#ef4444' : '';
+    barEl.style.width = `${Math.max(4, Math.min(100, Number(pct || 0)))}%`;
+  }
+}
+
+function hideTaskBanner() {
+  const banner = document.getElementById('stem-progress-banner');
+  if (banner) banner.style.display = 'none';
+}
+
 function updateStemProgressBanner(songId, status) {
   const banner = document.getElementById('stem-progress-banner');
   const textEl = document.getElementById('stem-banner-text');
@@ -3416,37 +3451,21 @@ async function pollDeepAlignStatus(songId) {
       if (btn) btn.disabled = true;
       if (icon) icon.textContent = '⏳';
       if (text) text.textContent = `Deep Align ${st.progress || 0}%`;
-      if (statusBox && statusText && progressBar) {
-        statusBox.style.display = 'block';
-        statusText.style.color = 'var(--accent)';
-        statusText.textContent = `${st.message || 'Global aligning...'} — ${st.progress || 0}%`;
-        progressBar.style.backgroundColor = '';
-        progressBar.style.width = `${Math.max(4, st.progress || 0)}%`;
-      }
+      showTaskBanner(`${st.message || 'Global aligning…'} — ${st.progress || 0}%`, st.progress || 0, 'progress');
       deepAlignPollTimer = setTimeout(() => pollDeepAlignStatus(songId), 1500);
     } else if (st.error) {
       if (btn) btn.disabled = false;
       if (icon) icon.textContent = '🎯';
       if (text) text.textContent = 'Deep Re-Align (Ignore LRC)';
-      if (statusBox && statusText && progressBar) {
-        statusBox.style.display = 'block';
-        statusText.style.color = '#ef4444';
-        statusText.textContent = `Deep Re-Align failed: ${st.error}`;
-        progressBar.style.backgroundColor = '#ef4444';
-        progressBar.style.width = '100%';
-      }
+      showTaskBanner(`Deep Re-Align failed: ${st.error}`, 100, 'error');
     } else if (st.done) {
       if (btn) btn.disabled = false;
       if (icon) icon.textContent = '🎯';
       if (text) text.textContent = 'Deep Re-Align (Ignore LRC)';
-      if (statusBox && statusText && progressBar) {
-        statusBox.style.display = 'block';
-        statusText.style.color = '#34d399';
-        statusText.textContent = `✨ ${st.message || 'Deep alignment complete!'}`;
-        progressBar.style.backgroundColor = '#34d399';
-        progressBar.style.width = '100%';
-        setTimeout(() => { statusBox.style.display = 'none'; progressBar.style.backgroundColor = ''; }, 4000);
-      }
+      showTaskBanner(`✓ ${st.message || 'Deep alignment complete!'}`, 100, 'ready');
+      setTimeout(() => {
+        if (!currentStemStatus?.in_progress) hideTaskBanner();
+      }, 4000);
       // Reload song & sidebar badges
       const sRes = await fetch(`/api/songs/${encodeURIComponent(songId)}`);
       if (sRes.ok) {
@@ -4400,11 +4419,14 @@ asrTranscribeBtn?.addEventListener('click', async () => {
         if (st.status === 'running') {
           asrTranscribeBtn.textContent = `${st.pct || 0}%`;
           if (statusEl) statusEl.textContent = st.message || 'Transcribing...';
+          showTaskBanner(`${st.message || 'Transcribing audio…'} — ${st.pct || 0}%`, st.pct || 0, 'progress');
         } else if (st.status === 'done') {
           clearInterval(asrPollTimer);
           asrPollTimer = null;
           asrTranscribeBtn.disabled = false;
           asrTranscribeBtn.textContent = 'Transcribe Audio';
+          showTaskBanner(`✓ ${st.message || 'Transcription complete!'}`, 100, 'ready');
+          setTimeout(() => { if (!currentStemStatus?.in_progress) hideTaskBanner(); }, 4000);
           if (textareaEl && st.text) {
             textareaEl.value = st.text;
             textareaEl.dispatchEvent(new Event('input'));
