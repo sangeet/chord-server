@@ -1360,7 +1360,39 @@ function updateTextOutputs() {
   const displayKey = formatChordAccidental(currentSong.key || 'D');
   let ugText = `${songTitle} - Chords\nby ${songArtist}\nKey: ${displayKey}\n\n`;
 
-  const phrases = chunkBarsForUG(bars);
+  // Group bars using the EXACT same rules as pdf_exporter.py so Sheet view and PDF always match:
+  //  - Consecutive chord-only bars packed at 6 chords per line
+  //  - Lyric bars with no new chord change merged onto the previous lyric line
+  //  - Clean blank gap on musical gaps >= 2.5s or detected chorus/verse breaks
+  const phrases = [];
+  let chordBuf = [];
+  const flushChords = () => {
+    for (let i = 0; i < chordBuf.length; i += 6) {
+      phrases.push({ type: 'chords', bars: chordBuf.slice(i, i + 6) });
+    }
+    chordBuf = [];
+  };
+  for (const b of bars) {
+    const hasChords = Boolean(b.chords && b.chords.length);
+    const hasLyrics = Boolean((b.lyrics || '').trim());
+    if (!hasChords && !hasLyrics) continue;
+    if (!hasLyrics) {
+      chordBuf.push(b);
+    } else {
+      flushChords();
+      const prev = phrases[phrases.length - 1];
+      if (!hasChords && prev && prev.type === 'lyric') {
+        const prevEnd = prev.bars[prev.bars.length - 1].end || 0;
+        const gap = (b.start || 0) - prevEnd;
+        if (gap < 2.5) {
+          prev.bars.push(b);
+          continue;
+        }
+      }
+      phrases.push({ type: 'lyric', bars: [b] });
+    }
+  }
+  flushChords();
   const renderedRows = [];
   let prevPhrase = null;
 
