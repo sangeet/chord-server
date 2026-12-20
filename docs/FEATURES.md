@@ -34,8 +34,10 @@ flowchart LR
 - Warm parchment light theme and dark theme with high-contrast monochrome badges.
 - Automatic background vocal separation starts right after importing any song while keeping chords and playback immediately usable.
 
+![Song library sidebar with filters, badges, and quick switching](screenshots/09-library-sidebar.webp)
+
 ### 2. Sheet View, Formatting & Direct Vector PDF Export
-- Compact, readable layout with auto-detected verse/chorus paragraph breaks, held active chord highlighting (never blanks out between chords), `Plain` / `ChordPro` views, `A-/A+` live scaling, **Simplify Chords** toggle, `Copy`, `Print`, and direct server-side **ReportLab vector PDF export** (works reliably on both desktop and iOS Safari).
+- Compact, readable layout with auto-detected verse/chorus paragraph breaks, held active chord highlighting, `Plain` / `ChordPro` views, `A-/A+` live scaling, **Simplify Chords** toggle, `Copy`, `Print`, and direct server-side **ReportLab vector PDF export** (works reliably on both desktop and iOS Safari).
 
 ![Sheet View with transpose, text scaling, simplify, print, and PDF export](screenshots/02-sheet-view.webp)
 
@@ -48,6 +50,7 @@ flowchart LR
 
 ### 4. Drag-and-Drop Word Alignment
 - Switch to **Canvas** mode and drag any word directly onto the chord where it is sung. Subsequent words shift naturally together, and double-clicking any unit replays from that exact beat.
+- A **plain text edit mode** is also available alongside drag-and-drop mode for quick manual word/line edits.
 
 ![Drag and drop word alignment in Canvas editor](screenshots/04-drag-drop-align.webp)
 
@@ -76,7 +79,7 @@ flowchart LR
 
 ### 8. Remote Playback: PC Speaker ↔ Tablet Control (`/ws/remote`)
 - Built with FastAPI's native WebSockets (`RemoteAudioHub`).
-- **Real-world example setup:** Connect a **MIDI keyboard** to your computer running a piano **VST** (e.g., `nm-piano` outputting to studio monitors/speakers). Keep the PC tab set to **Use as PC Speaker**, and open the app on a **tablet** on your music stand set to **Remote Control PC**.
+- **Real-world example setup:** Connect a **MIDI keyboard** to your computer running a piano **VST**. Keep the PC tab set to **Use as PC Speaker**, and open the app on a **tablet** on your music stand set to **Remote Control PC**.
 - The tablet stays completely silent while controlling **song selection, play/pause, seek, click-to-play chords/words, `Full | Vox | BG` switching, mute, and volume** — so backing tracks and your live VST piano blend naturally through the same speakers while the tablet tracks highlights and auto-scroll at ~4 Hz.
 
 ![Copy WiFi Link, PC Speaker, and Remote Control PC menu](screenshots/08-remote-menu.webp)
