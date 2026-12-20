@@ -2514,13 +2514,33 @@ nativeAudio.addEventListener('timeupdate', () => {
     }
   });
 
-  // Highlight active chord pill with exact acoustic millisecond timing (Canvas & Sheet)
-  const chordPills = document.querySelectorAll('.ug-chord-pill, .sheet-chord-pill');
-  chordPills.forEach(pill => {
-    const cStart = parseFloat(pill.dataset.realStart);
-    const cEnd = parseFloat(pill.dataset.realEnd);
-    if (!isNaN(cStart) && !isNaN(cEnd)) {
-      pill.classList.toggle('active-chord', current >= cStart && current < cEnd);
+  // Highlight active chord pill — hold the most recent chord until the next chord begins (no blank gap!)
+  ['.sheet-chord-pill', '.ug-chord-pill'].forEach(sel => {
+    const pills = Array.from(document.querySelectorAll(sel));
+    let activePill = null;
+    let bestStart = -Infinity;
+    for (const pill of pills) {
+      const cStart = parseFloat(pill.dataset.realStart);
+      if (!isNaN(cStart) && cStart <= current && cStart >= bestStart) {
+        bestStart = cStart;
+        activePill = pill;
+      }
+    }
+    for (const pill of pills) {
+      pill.classList.toggle('active-chord', pill === activePill);
+    }
+    // In Sheet view, also keep the held chord's line highlighted when between lyric phrases
+    if (sel === '.sheet-chord-pill' && activePill && !activeSheetLine) {
+      const heldLine = activePill.closest('.rendered-phrase-line');
+      if (heldLine) {
+        heldLine.classList.add('playing');
+        if (heldLine !== currentPlayingSheetLineEl) {
+          currentPlayingSheetLineEl = heldLine;
+          if (Date.now() > userScrolledRecentlyUntil) {
+            scrollElementToViewportMiddle(heldLine);
+          }
+        }
+      }
     }
   });
 });
@@ -3411,5 +3431,93 @@ document.getElementById('btn-batch-cancel')?.addEventListener('click', async () 
     renderBatchSongList();
   } catch (e) {
     console.warn('Batch cancel failed:', e);
+  }
+});
+
+// ==========================================
+// Keyboard Shortcuts: Space (Play/Pause), Ctrl+/ (Search), Arrows + Enter (Pick Song)
+// ==========================================
+let sidebarKbdIndex = -1;
+
+function getSidebarItems() {
+  return Array.from(document.querySelectorAll('#song-list .sidebar-song-item'));
+}
+
+function setSidebarKbdSelection(idx) {
+  const items = getSidebarItems();
+  items.forEach(el => el.classList.remove('kbd-selected'));
+  if (!items.length) {
+    sidebarKbdIndex = -1;
+    return;
+  }
+  sidebarKbdIndex = Math.max(0, Math.min(items.length - 1, idx));
+  const target = items[sidebarKbdIndex];
+  target.classList.add('kbd-selected');
+  target.scrollIntoView({ block: 'nearest' });
+}
+
+searchLibraryInput?.addEventListener('input', () => {
+  sidebarKbdIndex = -1;
+  getSidebarItems().forEach(el => el.classList.remove('kbd-selected'));
+});
+
+document.addEventListener('keydown', (e) => {
+  const tag = (e.target?.tagName || '').toLowerCase();
+  const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(e.target?.isContentEditable);
+
+  // Ctrl + / -> jump straight to sidebar search (opening sidebar if collapsed)
+  if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+    e.preventDefault();
+    if (libraryPanel && libraryPanel.classList.contains('collapsed')) {
+      toggleSidebar();
+    } else if (window.innerWidth <= 899 && libraryPanel && !libraryPanel.classList.contains('open')) {
+      toggleSidebar();
+    }
+    searchLibraryInput?.focus();
+    searchLibraryInput?.select();
+    return;
+  }
+
+  // Space -> Play / Pause when not typing
+  if (e.code === 'Space' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    if (currentSong) {
+      document.getElementById('play-pause-btn')?.click();
+    }
+    return;
+  }
+
+  // ArrowDown / ArrowUp / Enter from sidebar search (or while navigating the list)
+  const inSearch = e.target === searchLibraryInput;
+  const navActive = inSearch || sidebarKbdIndex >= 0;
+  if (navActive && (!isTyping || inSearch)) {
+    if (e.key === 'ArrowDown') {
+      const items = getSidebarItems();
+      if (!items.length) return;
+      e.preventDefault();
+      setSidebarKbdSelection(sidebarKbdIndex < 0 ? 0 : sidebarKbdIndex + 1);
+      if (inSearch) searchLibraryInput.blur();
+    } else if (e.key === 'ArrowUp' && sidebarKbdIndex >= 0) {
+      e.preventDefault();
+      if (sidebarKbdIndex === 0) {
+        getSidebarItems().forEach(el => el.classList.remove('kbd-selected'));
+        sidebarKbdIndex = -1;
+        searchLibraryInput?.focus();
+      } else {
+        setSidebarKbdSelection(sidebarKbdIndex - 1);
+      }
+    } else if (e.key === 'Enter' && sidebarKbdIndex >= 0) {
+      const items = getSidebarItems();
+      const target = items[sidebarKbdIndex];
+      if (target) {
+        e.preventDefault();
+        target.click();
+        target.classList.remove('kbd-selected');
+        sidebarKbdIndex = -1;
+      }
+    } else if (e.key === 'Escape' && sidebarKbdIndex >= 0) {
+      getSidebarItems().forEach(el => el.classList.remove('kbd-selected'));
+      sidebarKbdIndex = -1;
+    }
   }
 });

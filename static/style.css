@@ -272,6 +272,15 @@
       background: rgba(180, 101, 21, 0.16);
       border-color: #b46515;
     }
+    .sidebar-song-item.kbd-selected {
+      outline: 2px solid #f59e0b;
+      outline-offset: -2px;
+      background: rgba(245, 158, 11, 0.12);
+    }
+    body.light-theme .sidebar-song-item.kbd-selected {
+      outline: 2px solid #b46515;
+      background: rgba(180, 101, 21, 0.18);
+    }
     body.light-theme .star-btn {
       color: #5c4028 !important;
       font-size: 1.15rem !important;
