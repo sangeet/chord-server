@@ -126,7 +126,7 @@ def generate_ug_text(song_data, accidental='flat', semitones=0):
     out = []
     out.append(f"{title} - Chords")
     out.append(f"by {artist}")
-    out.append(f"Key: {key} | Tempo: {bpm} BPM\n")
+    out.append(f"Key: {key}\n")
     
     phrases = chunk_bars_into_ug_phrases(bars)
     prev_phrase = None
@@ -1184,7 +1184,6 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
           </div>
           <div class="meta-pills">
             <span class="pill" id="meta-key-pill" title="Click to toggle Flats / Sharps" style="cursor: pointer;">Key: {html.escape(key)}</span>
-            <span class="pill">Tempo: {html.escape(str(bpm))} BPM</span>
           </div>
         </div>
 
@@ -1288,7 +1287,7 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
       const out = [
         `${{title}} - Chords`,
         `by ${{artist}}`,
-        `Key: ${{key}} | Tempo: ${{bpm}} BPM\n`
+        `Key: ${{key}}\n`
       ];
 
       const phrases = [];
@@ -1718,7 +1717,6 @@ def render_clean_chart_html(song_data, accidental='flat', library_songs=None):
           <div class="song-item-a">${{escapeHtml(s.artist || 'Unknown Artist')}}</div>
           <div class="song-item-m">
             <span class="badge-key">${{dispKey}}</span>
-            <span>${{s.bpm ? s.bpm + ' BPM' : ''}}</span>
             <span>${{isYt}}${{fmtTime(s.duration || 0)}}</span>
           </div>
         `;

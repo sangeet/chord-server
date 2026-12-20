@@ -535,7 +535,6 @@ function renderSongList(songs) {
       <div class="song-item-a">${escapeHtml(s.artist || 'Unknown Artist')}</div>
       <div class="song-item-m">
         <span class="song-badge key-badge">${formatChordAccidental(s.key || '--')}</span>
-        <span class="song-badge">${s.bpm ? s.bpm + ' BPM' : '--'}</span>
         ${s.is_youtube ? '<span class="song-badge" style="color:#f87171;">▶ YT</span>' : ''}
         ${s.lyrics_align_method === 'global_mms_vocals' ? '<span class="song-badge" style="color:#a78bfa;" title="Global MMS_FA aligned (vocals stem)">✦ Deep</span>'
           : s.lyrics_align_method === 'global_mms' ? '<span class="song-badge" style="color:#a78bfa;" title="Global MMS_FA aligned (full mix)">✦ Deep</span>'
@@ -665,9 +664,6 @@ function loadSongIntoWorkspace(songData) {
 
   const elKey = document.getElementById('meta-key');
   if (elKey) elKey.textContent = formatChordAccidental(songData.key || '--');
-
-  const elBpm = document.getElementById('meta-bpm');
-  if (elBpm) elBpm.textContent = (songData.bpm || '--') + ' BPM';
 
   const transLabel = document.getElementById('transpose-label');
   if (transLabel) transLabel.textContent = `Key: ${formatChordAccidental(songData.key || '--')} (0)`;
@@ -1362,7 +1358,7 @@ function updateTextOutputs() {
 
   // 1. Authentic Ultimate Guitar Plain Text Format (with natural 2-bar line wrapping)
   const displayKey = formatChordAccidental(currentSong.key || 'D');
-  let ugText = `${songTitle} - Chords\nby ${songArtist}\nKey: ${displayKey} | Tempo: ${currentSong.bpm || '--'} BPM\n\n`;
+  let ugText = `${songTitle} - Chords\nby ${songArtist}\nKey: ${displayKey}\n\n`;
 
   const phrases = chunkBarsForUG(bars);
   const renderedRows = [];
@@ -1480,7 +1476,6 @@ function updateTextOutputs() {
         <div style="color: var(--text-muted); font-size: 1rem; margin-bottom: 0.75rem;">by ${escapeHtml(songArtist)}</div>
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
           <span class="badge-mini key-badge" style="cursor: pointer;" title="Click to toggle Flats (♭) / Sharps (♯)">Key: ${escapeHtml(formatChordAccidental(currentSong.key || '--'))}</span>
-          <span class="badge-mini">Tempo: ${escapeHtml(String(currentSong.bpm || '--'))} BPM</span>
         </div>
       </div>
       <div>${renderedRows.join('')}</div>
