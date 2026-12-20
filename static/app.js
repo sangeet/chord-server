@@ -4188,3 +4188,111 @@ volumeIcon?.addEventListener('click', () => {
 });
 
 applyVolumeUI(false);
+
+// ==========================================
+// Optional Offline Transcription (Qwen3-ASR) inside Lyrics Modal
+// ==========================================
+const asrModelSelect = document.getElementById('asr-model-select');
+const asrTranscribeBtn = document.getElementById('btn-asr-transcribe');
+const asrModelHint = document.getElementById('asr-model-hint');
+let asrModelsCache = [];
+let asrPollTimer = null;
+
+async function refreshAsrModelsInfo() {
+  if (!asrModelSelect) return;
+  try {
+    const res = await fetch('/api/asr/models');
+    if (!res.ok) return;
+    const data = await res.json();
+    asrModelsCache = data.models || [];
+    const prev = asrModelSelect.value || '0.6b';
+    asrModelSelect.innerHTML = asrModelsCache.map(m => {
+      const badge = m.cached ? 'cached' : `${m.size_label} download`;
+      return `<option value="${m.key}">${m.label} · ${badge}</option>`;
+    }).join('');
+    if (asrModelsCache.some(m => m.key === prev)) asrModelSelect.value = prev;
+    updateAsrHint();
+  } catch (_) {}
+}
+
+function updateAsrHint() {
+  if (!asrModelHint || !asrModelSelect) return;
+  const info = asrModelsCache.find(m => m.key === asrModelSelect.value);
+  if (!info) return;
+  const dlNote = info.cached
+    ? 'Ready locally (already downloaded).'
+    : `Not cached yet — clicking Transcribe will download ${info.size_label}.`;
+  asrModelHint.textContent = `${dlNote} ${info.note} Uses vocals stem when available and romanizes Hindi to Hinglish.`;
+}
+
+asrModelSelect?.addEventListener('change', updateAsrHint);
+document.getElementById('btn-fetch-syncedlyrics')?.addEventListener('click', refreshAsrModelsInfo);
+
+asrTranscribeBtn?.addEventListener('click', async () => {
+  if (!currentSong?.song_id) return;
+  const modelKey = asrModelSelect?.value || '0.6b';
+  const info = asrModelsCache.find(m => m.key === modelKey);
+  if (info && !info.cached) {
+    const ok = confirm(
+      `Download ${info.label} (${info.size_label}) for offline transcription?\n\n` +
+      `This is a one-time download. After it finishes, transcription runs fully offline on CPU.`
+    );
+    if (!ok) return;
+  }
+
+  asrTranscribeBtn.disabled = true;
+  asrTranscribeBtn.textContent = 'Starting...';
+  const statusEl = document.getElementById('search-lyric-status');
+  const textareaEl = document.getElementById('search-lyric-textarea');
+  if (statusEl) {
+    statusEl.style.display = 'block';
+    statusEl.textContent = 'Starting offline Qwen3-ASR transcription...';
+  }
+
+  try {
+    const res = await fetch(`/api/songs/${currentSong.song_id}/transcribe_lyrics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: modelKey, language: 'auto' })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to start transcription');
+    }
+
+    if (asrPollTimer) clearInterval(asrPollTimer);
+    asrPollTimer = setInterval(async () => {
+      try {
+        const sRes = await fetch(`/api/songs/${currentSong.song_id}/transcribe_lyrics/status`);
+        const st = await sRes.json();
+        if (st.status === 'running') {
+          asrTranscribeBtn.textContent = `${st.pct || 0}%`;
+          if (statusEl) statusEl.textContent = st.message || 'Transcribing...';
+        } else if (st.status === 'done') {
+          clearInterval(asrPollTimer);
+          asrPollTimer = null;
+          asrTranscribeBtn.disabled = false;
+          asrTranscribeBtn.textContent = 'Transcribe Audio';
+          if (textareaEl && st.text) {
+            textareaEl.value = st.text;
+            textareaEl.dispatchEvent(new Event('input'));
+          }
+          if (statusEl) {
+            statusEl.textContent = `${st.message || 'Done!'} Review the draft below and click Deep Align (Ignore LRC) to lock timestamps.`;
+          }
+          refreshAsrModelsInfo();
+        } else if (st.status === 'error') {
+          clearInterval(asrPollTimer);
+          asrPollTimer = null;
+          asrTranscribeBtn.disabled = false;
+          asrTranscribeBtn.textContent = 'Transcribe Audio';
+          if (statusEl) statusEl.textContent = `Transcription error: ${st.error || 'Unknown error'}`;
+        }
+      } catch (_) {}
+    }, 1500);
+  } catch (err) {
+    asrTranscribeBtn.disabled = false;
+    asrTranscribeBtn.textContent = 'Transcribe Audio';
+    if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+  }
+});

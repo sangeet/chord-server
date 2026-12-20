@@ -439,6 +439,8 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
             detail=f"No lyrics found for '{query}'. Try varying the title or artist spelling."
         )
 
+    lrc_text = lyrics_transcriber.romanize_if_devanagari(lrc_text)
+
     # 3. Align LRC timestamps into musical bars (auto-triggering MMS_FA neural alignment)
     bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(song_data["bars"], lrc_text)
     is_neural = False
@@ -697,6 +699,9 @@ async def search_lyrics_endpoint(song_id: str, payload: dict = Body(default={}))
             detail=f"No lyrics found for '{query}'. Try varying the title or artist spelling."
         )
 
+    import lyrics_transcriber
+    lrc_text = lyrics_transcriber.romanize_if_devanagari(lrc_text)
+
     preview_lines = [l.strip() for l in lrc_text.splitlines() if l.strip() and not l.startswith(('[ar:', '[ti:', '[al:', '[by:', '[length:'))]
     return JSONResponse({
         "query": query,
@@ -705,6 +710,33 @@ async def search_lyrics_endpoint(song_id: str, payload: dict = Body(default={}))
         "total_lines": len(preview_lines),
         "source": "syncedlyrics_api"
     })
+
+@app.get("/api/asr/models")
+async def list_asr_models_endpoint():
+    import asr_transcriber
+    return JSONResponse({"models": asr_transcriber.list_models_status()})
+
+
+@app.post("/api/songs/{song_id}/transcribe_lyrics")
+async def transcribe_lyrics_endpoint(song_id: str, payload: dict = Body(default={})):
+    import asr_transcriber
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found")
+    model_key = str(payload.get("model", "0.6b")).lower()
+    language = str(payload.get("language", "auto"))
+    try:
+        status = asr_transcriber.start_transcribe(song_id, model_key=model_key, language=language)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return JSONResponse(status)
+
+
+@app.get("/api/songs/{song_id}/transcribe_lyrics/status")
+async def transcribe_lyrics_status_endpoint(song_id: str):
+    import asr_transcriber
+    return JSONResponse(asr_transcriber.get_job_status(song_id))
+
 
 @app.post("/api/songs/{song_id}/apply_lyrics")
 async def apply_lyrics_endpoint(song_id: str, payload: dict = Body(...)):
@@ -724,6 +756,7 @@ async def apply_lyrics_endpoint(song_id: str, payload: dict = Body(...)):
         raise HTTPException(status_code=400, detail="Lyrics text cannot be empty")
 
     import lyrics_transcriber
+    lyrics_text = lyrics_transcriber.romanize_if_devanagari(lyrics_text)
     audio_path, _ = lm.get_streamable_audio_path(song_id)
 
     has_timestamps = "[" in lyrics_text and "]" in lyrics_text

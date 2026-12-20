@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261221b">
+  <link rel="stylesheet" href="/static/style.css?v=20261221c">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -388,6 +388,27 @@ e.g.
           </div>
         </div>
 
+        <!-- Optional Offline Transcription (Qwen3-ASR) -->
+        <div id="offline-asr-panel" style="display: flex; flex-direction: column; gap: 0.45rem; background: rgba(120, 80, 30, 0.08); border: 1px solid var(--card-border); border-radius: 7px; padding: 0.6rem 0.8rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+            <div style="font-size: 0.78rem; font-weight: 600; color: var(--text-main);">
+              Offline Transcribe (Optional · Qwen3-ASR)
+            </div>
+            <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
+              <select id="asr-model-select" class="path-input" style="font-size: 0.76rem; padding: 0.25rem 0.45rem; height: 30px;">
+                <option value="0.6b">Compact 0.6B (~1.6 GB · faster)</option>
+                <option value="1.7b">Accurate 1.7B (~4.1 GB · better)</option>
+              </select>
+              <button type="button" class="btn btn-secondary" id="btn-asr-transcribe" style="font-size: 0.76rem; padding: 0.28rem 0.7rem; height: 30px; font-weight: 600; white-space: nowrap;">
+                Transcribe Audio
+              </button>
+            </div>
+          </div>
+          <div id="asr-model-hint" style="font-size: 0.73rem; color: var(--text-muted); line-height: 1.35;">
+            First use downloads the selected model (large download). Uses isolated vocals stem when available and auto-romanizes Hindi to readable Hinglish.
+          </div>
+        </div>
+
         <div id="search-lyric-status" style="display: none; padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 0.85rem;"></div>
 
         <!-- Timing Offset & Snap to Playhead Toolbar (shown only for LRC lyrics) -->
@@ -539,6 +560,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261221b" defer></script>
+<script src="/static/app.js?v=20261221c" defer></script>
 </body>
 </html>

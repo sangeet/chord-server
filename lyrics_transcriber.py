@@ -85,6 +85,7 @@ def parse_lrc_lines(lrc_text):
             text = voice_prefix_re.sub('', text)
             text = inline_ts_re.sub(' ', text)
             text = re.sub(r'\s+', ' ', text).strip()
+            text = romanize_if_devanagari(text)
             # Ignore filler markers, metadata headers, and NetEase credit lines
             if (
                 text
@@ -147,9 +148,11 @@ def sanitize_lyrics_text(text):
     """
     Strips structural non-lyric markers like 'Verse 1', '[Chorus]', '(Bridge)',
     'Outro:', 'Hook', etc., which confuse speech forced alignment.
+    Also romanizes any Devanagari script so lyrics remain readable and alignable.
     """
     if not text:
         return ""
+    text = romanize_if_devanagari(text)
     pattern = re.compile(
         r'^\s*(?:\[|\()?\s*(?:verse|chorus|bridge|intro|outro|hook|pre-chorus|post-chorus|interlude|instrumental|solo)\b[^\]\)\n]*(?:\]|\))?\s*:?\s*$',
         re.IGNORECASE | re.MULTILINE
@@ -161,38 +164,85 @@ def sanitize_lyrics_text(text):
 
 DEVA_MAP = {
     'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ऋ': 'ri',
-    'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'अं': 'am', 'अः': 'ah',
+    'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'अं': 'an', 'अः': 'ah',
     'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'ng',
     'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'ny',
     'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n',
     'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
     'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm',
     'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h',
-    'ा': 'a', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'ृ': 'ri',
-    'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ं': 'm', 'ँ': 'm', '्': '',
-    'क़': 'q', 'ख़': 'kh', 'ग़': 'gh', 'ज़': 'z', 'ड़': 'd', 'ढ़': 'dh', 'फ़': 'f'
+    'ा': 'a', 'ि': 'i', 'ी': 'i', 'ु': 'u', 'ू': 'oo', 'ृ': 'ri',
+    'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ं': 'n', 'ँ': 'n', '्': '',
+    'क़': 'q', 'ख़': 'kh', 'ग़': 'gh', 'ज़': 'z', 'ड़': 'r', 'ढ़': 'rh', 'फ़': 'f',
+    '।': '.', '॥': '.', '़': '', 'ॐ': 'om',
 }
 
-def devanagari_to_latin(text):
-    """Transliterate Devanagari script to Latin phonemes for CTC tokenization."""
-    res = []
-    consonants = set('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहक़ख़ग़ज़ड़ढ़फ़')
-    matras = set('ािीुूृेैोौ्ंँ')
-    chars = list(text)
-    for i, c in enumerate(chars):
+_DEVA_NUKTA_MAP = {
+    'क': 'q', 'ख': 'kh', 'ग': 'gh', 'ज': 'z', 'ड': 'r', 'ढ': 'rh', 'फ': 'f',
+}
+
+_DEVA_CONSONANTS = set('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहक़ख़ग़ज़ड़ढ़फ़')
+_DEVA_MATRAS = set('ािीुूृेैोौ्ंँ़')
+_DEVA_LABIAL = set('पफबभम')
+
+def _has_devanagari(text: str) -> bool:
+    return any(0x0900 <= ord(c) <= 0x097F for c in text)
+
+def _devanagari_word_to_latin(word: str) -> str:
+    """Convert a single Devanagari token to natural readable Hinglish (with schwa deletion)."""
+    chars = list(word)
+    n = len(chars)
+    out = []
+    i = 0
+    while i < n:
+        c = chars[i]
+        # Handle combining nukta (e.g. ज + ़ -> z, ड + ़ -> r, फ + ़ -> f)
+        if c in _DEVA_NUKTA_MAP and i + 1 < n and chars[i + 1] == '़':
+            mapped = _DEVA_NUKTA_MAP[c]
+            out.append(mapped)
+            i += 2
+            # Determine if inherent 'a' follows
+            next_c = chars[i] if i < n else ''
+            if next_c and next_c not in _DEVA_MATRAS and next_c in _DEVA_CONSONANTS:
+                # Word-final single consonant after vowel omits trailing schwa
+                if i + 1 < n or not (out and i >= 2):
+                    out.append('a')
+            continue
+
+        if c in ('ं', 'ँ'):
+            next_c = chars[i + 1] if i + 1 < n else ''
+            out.append('m' if next_c in _DEVA_LABIAL else 'n')
+            i += 1
+            continue
+
         if c in DEVA_MAP:
-            mapped = DEVA_MAP[c]
-            res.append(mapped)
-            if c in consonants:
-                if i + 1 < len(chars):
-                    next_c = chars[i+1]
-                    if next_c not in matras and next_c != '्':
-                        res.append('a')
-                else:
-                    res.append('a')
+            out.append(DEVA_MAP[c])
+            if c in _DEVA_CONSONANTS:
+                next_c = chars[i + 1] if i + 1 < n else ''
+                if next_c in ('ं', 'ँ'):
+                    # Insert inherent 'a' before anusvara/chandrabindu (रंग -> rang, ढंग -> dhang)
+                    out.append('a')
+                elif next_c and next_c not in _DEVA_MATRAS:
+                    # Only insert inherent 'a' when followed by another Devanagari char
+                    if 0x0900 <= ord(next_c) <= 0x097F:
+                        out.append('a')
         else:
-            res.append(c)
-    return ''.join(res)
+            out.append(c)
+        i += 1
+    return ''.join(out)
+
+def devanagari_to_latin(text):
+    """Transliterate Devanagari script to natural Romanized Hinglish while preserving Latin/timestamps."""
+    if not text or not _has_devanagari(text):
+        return text or ""
+    # Replace only Devanagari character runs so English, punctuation, and [mm:ss.xx] stay intact
+    return re.sub(r'[\u0900-\u097F]+', lambda m: _devanagari_word_to_latin(m.group(0)), text)
+
+def romanize_if_devanagari(text: str) -> str:
+    """Public helper: force-transliterate any Devanagari in lyrics/LRC to readable Latin."""
+    if not text:
+        return ""
+    return devanagari_to_latin(text)
 
 def clean_word_for_tokenizer(w):
     """Removes punctuation for character-level CTC tokenization, romanizing Devanagari if present."""
