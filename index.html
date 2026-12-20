@@ -336,11 +336,150 @@
     .song-toolbar-info {
       display: flex;
       align-items: center;
-      gap: 0.45rem;
+      gap: 0.4rem;
       font-size: 0.84rem;
-      flex-shrink: 0;
+      flex: 0 1 auto;
+      min-width: 0;
       margin-left: auto;
       white-space: nowrap;
+      overflow: hidden;
+    }
+
+    /* Dedicated roomy music bar row */
+    .top-toolbar-audio-row {
+      width: 100%;
+    }
+    .top-toolbar-audio-row .clean-audio-bar {
+      width: 100%;
+      margin-right: 0;
+      padding: 0.28rem 0.65rem;
+    }
+
+    /* Overflow ⋮ menu */
+    .more-menu-wrap {
+      position: relative;
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+    .more-menu-dropdown {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      min-width: 220px;
+      background: #1a1f28;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      padding: 0.35rem;
+      z-index: 2000;
+      flex-direction: column;
+      gap: 2px;
+    }
+    body.light-theme .more-menu-dropdown {
+      background: #ffffff;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+    }
+    .more-menu-dropdown.open {
+      display: flex;
+    }
+    .more-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      padding: 0.48rem 0.7rem;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.12s;
+    }
+    .more-menu-item:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    body.light-theme .more-menu-item:hover:not(:disabled) {
+      background: rgba(0, 0, 0, 0.06);
+    }
+    .more-menu-item:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+    .more-menu-item.danger {
+      color: #f87171;
+    }
+    .more-menu-sep {
+      height: 1px;
+      background: var(--border);
+      margin: 0.25rem 0.35rem;
+    }
+
+    /* Floating bottom-right Play/Pause FAB for tablets & easy access */
+    .floating-play-fab {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      border: none;
+      background: #f59e0b;
+      color: #0f1318;
+      font-size: 1.45rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
+      z-index: 1500;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .floating-play-fab:hover {
+      background: #fbbf24;
+      transform: scale(1.06);
+    }
+    .floating-play-fab:active {
+      transform: scale(0.95);
+    }
+    .floating-play-fab.is-playing {
+      box-shadow: 0 8px 28px rgba(245, 158, 11, 0.65), 0 0 0 4px rgba(245, 158, 11, 0.22);
+    }
+
+    /* Shift / Anchor Lyrics modal */
+    .shift-modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 2500;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .shift-modal-backdrop.open {
+      display: flex;
+    }
+    .shift-modal-card {
+      width: 100%;
+      max-width: 400px;
+      background: #1a1f28;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.15rem;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+    body.light-theme .shift-modal-card {
+      background: #ffffff;
     }
 
     .song-inline-title {
@@ -1568,31 +1707,24 @@
 
     <!-- Main Content Area -->
     <div class="main-content">
-      <!-- Unified Sleek Sticky Toolbar -->
+      <!-- Unified Sleek Sticky Toolbar (3 Clean Rows) -->
       <header class="top-toolbar" id="top-toolbar">
-        <!-- Row 1: Transport, Omnibar Importer, Auto-expanding Audio Player & Song Info -->
-        <div class="top-toolbar-row">
+        <!-- Row 1: Library Toggle, Compact Importer, Song Info -->
+        <div class="top-toolbar-row" style="flex-wrap: wrap;">
           <button class="btn btn-micro" id="toggle-library-btn" title="Toggle Song Library (Sidebar)" style="padding: 0.25rem 0.6rem; font-size: 0.8rem; flex-shrink: 0;">
             <span>☰</span> <span id="sidebar-toggle-text">Songs</span>
           </button>
 
           <!-- Omnibar Importer -->
-          <div class="topbar-importer" id="topbar-importer">
+          <div class="topbar-importer" id="topbar-importer" style="flex: 0 1 320px; min-width: 180px;">
             <input type="text" class="omni-input" id="omni-import-input" placeholder="YouTube link or audio path...">
-            <button class="btn btn-sm btn-primary" id="omni-import-btn" title="Import YouTube or load file path" style="background: #e11d48; border-color: #f43f5e; color: #fff; padding: 0.25rem 0.65rem; font-size: 0.8rem; font-weight: 600; flex-shrink: 0;">
+            <button class="btn btn-sm btn-primary" id="omni-import-btn" title="Import YouTube or load file path" style="background: #e11d48; border-color: #f43f5e; color: #fff; padding: 0.25rem 0.6rem; font-size: 0.78rem; font-weight: 600; flex-shrink: 0;">
               <span id="omni-btn-icon">▶</span> <span id="omni-btn-text">Import</span>
             </button>
-            <label class="btn btn-sm btn-secondary" id="omni-file-label" title="Upload audio file (.mp3, .wav, .m4a, .flac)" style="padding: 0.25rem 0.6rem; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem; flex-shrink: 0; white-space: nowrap;">
+            <label class="btn btn-sm btn-secondary" id="omni-file-label" title="Upload audio file (.mp3, .wav, .m4a, .flac)" style="padding: 0.25rem 0.55rem; font-size: 0.78rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem; flex-shrink: 0; white-space: nowrap;">
               <span>📁</span> <span>Upload</span>
               <input type="file" id="audio-file-input" class="file-input" accept="audio/*" style="display:none;">
             </label>
-          </div>
-
-          <!-- Integrated Audio Player (Auto-expands smoothly across row) -->
-          <div class="clean-audio-bar">
-            <button class="btn-play" id="play-pause-btn" style="min-width: 32px;">▶</button>
-            <span class="clean-audio-time" id="time-display">0:00 / 0:00</span>
-            <input type="range" class="clean-audio-seek" id="seek-slider" min="0" max="100" value="0" step="0.1">
           </div>
 
           <!-- Song Info Line -->
@@ -1605,14 +1737,26 @@
           </div>
         </div>
 
-        <!-- Row 2: View Mode Switcher & Action Buttons -->
-        <div class="top-toolbar-row top-toolbar-row-between">
+        <!-- Row 2: Dedicated Roomy Audio Player & Stem Toggle -->
+        <div class="top-toolbar-row top-toolbar-audio-row">
+          <div class="clean-audio-bar">
+            <button class="btn-play" id="play-pause-btn" style="min-width: 34px;">▶</button>
+            <span class="clean-audio-time" id="time-display">0:00 / 0:00</span>
+            <input type="range" class="clean-audio-seek" id="seek-slider" min="0" max="100" value="0" step="0.1">
+            <div class="stem-switcher" id="stem-switcher" title="Switch playback between Full Mix, Vocals, and Background" style="display: inline-flex; align-items: center; gap: 2px; margin-left: 0.4rem; flex-shrink: 0;">
+              <button class="btn-micro active" id="stem-btn-full" data-stem="full" style="padding: 2px 7px; font-size: 0.74rem;" title="Full Mix">Full</button>
+              <button class="btn-micro" id="stem-btn-vocals" data-stem="vocals" style="padding: 2px 7px; font-size: 0.74rem;" disabled title="Vocals only (separate stems first)">Vox</button>
+              <button class="btn-micro" id="stem-btn-instrumental" data-stem="instrumental" style="padding: 2px 7px; font-size: 0.74rem;" disabled title="Background / Instrumental only (separate stems first)">BG</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Clean View Switcher, Alignment Status, Essential Actions & ⋮ Overflow Menu -->
+        <div class="top-toolbar-row top-toolbar-row-between" style="flex-wrap: wrap;">
           <div class="toolbar-group">
             <div class="tabs view-mode-switcher" style="display: inline-flex; gap: 0.25rem;">
               <button class="tab-btn active" id="tab-interactive" title="Canvas Editor with Word Shift, Inline Lyrics & Tools">✋ Canvas</button>
               <button class="tab-btn" id="tab-sheet" title="Clean Sheet Music Viewer">🎨 Sheet</button>
-              <button class="tab-btn" id="tab-ug-text" title="Monospace Plain Text UG Chart">🔤 Plain</button>
-              <button class="tab-btn" id="tab-chordpro" title="ChordPro Text Format">📄 ChordPro</button>
             </div>
 
             <button class="btn-micro active" id="btn-accidental-toggle" title="Toggle Enharmonic: Flats (♭) / Sharps (♯)">
@@ -1621,25 +1765,39 @@
           </div>
 
           <div class="toolbar-group">
-            <!-- Canvas / Editor Action Buttons -->
+            <!-- Canvas / Editor Essential Action Buttons -->
             <div class="toolbar-group" id="editor-actions-group" style="display: inline-flex;">
               <button class="btn-micro" id="header-fav-btn" title="Toggle Favorite">
                 <span id="header-fav-icon">☆</span> <span>Fav</span>
               </button>
-              <button class="btn-micro" id="btn-edit-metadata" title="Edit Song Title & Artist">✏️ Info</button>
               <button class="btn-micro" id="btn-fetch-syncedlyrics" title="Fetch synced lyrics online">
                 <span id="syncedlyrics-icon">🎵</span> <span id="syncedlyrics-btn-text">Lyrics</span>
               </button>
-              <button class="btn-micro" id="btn-neural-align" title="Neural Acoustic Word Alignment">
-                <span id="neural-align-icon">🧠</span> <span id="neural-align-btn-text">Align</span>
-              </button>
-              <button class="btn-micro" id="btn-open-align-modal" title="Paste lyrics manually">📝 Paste</button>
-              <button class="btn-micro" id="btn-save-lyrics-header" title="Save changes to disk" style="color: #34d399; border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.1);">💾 Save</button>
-              <button class="btn-micro btn-danger-micro" id="btn-delete-song" title="Delete Song from Library">🗑️</button>
+              <div class="more-menu-wrap" id="align-menu-wrap">
+                <button class="btn-micro" id="btn-neural-align" title="Alignment status & actions">
+                  <span id="neural-align-icon">🧠</span> <span id="neural-align-btn-text">Align</span>
+                </button>
+                <div class="more-menu-dropdown" id="align-menu-dropdown" style="min-width: 255px;">
+                  <div id="align-status-detail" style="padding: 0.45rem 0.7rem; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem;">
+                    Alignment status
+                  </div>
+                  <button class="more-menu-item" id="btn-run-lrc-align">
+                    <span>🧠</span> <span>LRC-Anchored Align</span>
+                  </button>
+                  <button class="more-menu-item" id="btn-run-deep-align-from-pop">
+                    <span>🎯</span> <span>Deep Re-Align (Ignore LRC)</span>
+                  </button>
+                  <button class="more-menu-item" id="btn-open-shift-from-pop">
+                    <span>⏱️</span> <span>Shift / Anchor Lyrics</span>
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <!-- Sheet / Viewer Action Buttons -->
+            <!-- Sheet / Viewer Action Buttons (Plain & ChordPro live here now) -->
             <div class="toolbar-group" id="viewer-actions-group" style="display: none;">
+              <button class="tab-btn" id="tab-ug-text" title="Monospace Plain Text UG Chart" style="padding: 0.2rem 0.5rem; font-size: 0.78rem;">🔤 Plain</button>
+              <button class="tab-btn" id="tab-chordpro" title="ChordPro Text Format" style="padding: 0.2rem 0.5rem; font-size: 0.78rem;">📄 ChordPro</button>
               <button class="btn-micro" id="btn-transpose-down" title="Transpose Down 1 Semitone">♭ -1</button>
               <span class="btn-micro" id="transpose-label" style="cursor: default; font-family: var(--font-mono); font-weight: 700;">Key: --</span>
               <button class="btn-micro" id="btn-transpose-up" title="Transpose Up 1 Semitone">♯ +1</button>
@@ -1651,13 +1809,41 @@
               <button class="btn-micro" id="btn-print" title="Print Sheet Music">🖨️</button>
             </div>
 
-            <button class="btn-micro" id="btn-theme" title="Toggle Light / Dark Theme">🌓</button>
-            <a href="/vibe" class="lan-pill-compact" style="text-decoration: none; color: inherit;" title="Open Mobile Clementine AI Vibe Matcher">
-              🎵 <span>AI Vibe</span>
-            </a>
-            <span class="lan-pill-compact" id="copy-lan-btn" title="Click to copy WiFi Tablet Link">
-              📱 <span id="tablet-url-display">WiFi</span>
-            </span>
+            <!-- ⋮ Overflow Menu (less-frequent one-time actions) -->
+            <div class="more-menu-wrap" id="more-menu-wrap">
+              <button class="btn-micro" id="btn-more-menu" title="More actions (Stems, Shift Lyrics, Paste, Save, Info...)" style="font-size: 1rem; padding: 0.15rem 0.55rem; font-weight: 700;">⋮</button>
+              <div class="more-menu-dropdown" id="more-menu-dropdown" role="menu">
+                <button class="more-menu-item" id="btn-separate-stems" title="Separate Vocals & Background (MDX-Net ONNX)">
+                  <span id="stems-icon">🎚️</span> <span id="stems-btn-text">Separate Stems</span>
+                </button>
+                <button class="more-menu-item" id="btn-shift-lyrics-open" title="Anchor first lyric to current time or shift all timestamps">
+                  <span>⏱️</span> <span>Shift / Anchor Lyrics</span>
+                </button>
+                <button class="more-menu-item" id="btn-deep-realign" title="Global whole-song MMS_FA alignment ignoring LRC timestamps (prefers vocals.opus)">
+                  <span id="deep-align-icon">🎯</span> <span id="deep-align-text">Deep Re-Align (Ignore LRC)</span>
+                </button>
+                <button class="more-menu-item" id="btn-edit-metadata" title="Edit Song Title & Artist">
+                  <span>✏️</span> <span>Edit Song Info</span>
+                </button>
+                <button class="more-menu-item" id="btn-save-lyrics-header" title="Save changes to disk" style="color: #34d399;">
+                  <span>💾</span> <span>Save Changes</span>
+                </button>
+                <div class="more-menu-sep"></div>
+                <button class="more-menu-item" id="btn-theme" title="Toggle Light / Dark Theme">
+                  <span>🌓</span> <span>Toggle Theme</span>
+                </button>
+                <a href="/vibe" class="more-menu-item" title="Open Mobile Clementine AI Vibe Matcher">
+                  <span>🎵</span> <span>AI Vibe Matcher</span>
+                </a>
+                <button class="more-menu-item" id="copy-lan-btn" title="Click to copy WiFi Tablet Link">
+                  <span>📱</span> <span id="tablet-url-display">Copy WiFi Link</span>
+                </button>
+                <div class="more-menu-sep"></div>
+                <button class="more-menu-item danger" id="btn-delete-song" title="Delete Song from Library">
+                  <span>🗑️</span> <span>Delete Song</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </header>
@@ -1860,8 +2046,8 @@ e.g.
 
         <div id="search-lyric-status" style="display: none; padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 0.85rem;"></div>
 
-        <!-- Timing Offset & Snap to Playhead Toolbar (Solves YouTube intro delays) -->
-        <div style="display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(0,0,0,0.3); border: 1px solid var(--card-border); border-radius: 6px; padding: 0.45rem 0.75rem;">
+        <!-- Timing Offset & Snap to Playhead Toolbar (shown only for LRC lyrics) -->
+        <div id="lrc-offset-toolbar" style="display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(0,0,0,0.3); border: 1px solid var(--card-border); border-radius: 6px; padding: 0.45rem 0.75rem;">
           <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">
             <span>⏱️ Intro / Timing Offset:</span>
           </div>
@@ -1876,6 +2062,9 @@ e.g.
           </div>
         </div>
 
+        <!-- Live Format Detection & Recommended Alignment Banner -->
+        <div id="lyrics-format-banner" style="display: none; padding: 0.55rem 0.8rem; border-radius: 7px; font-size: 0.81rem; line-height: 1.4; border: 1px solid var(--card-border);"></div>
+
         <!-- Lyrics Textarea: user can inspect fetched lyrics, edit them, or paste manual lyrics directly -->
         <div>
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
@@ -1886,11 +2075,16 @@ e.g.
         </div>
       </div>
 
-      <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--card-border); padding: 0.75rem 1.4rem; background: rgba(0,0,0,0.2);">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; border-top: 1px solid var(--card-border); padding: 0.75rem 1.4rem; background: rgba(0,0,0,0.2);">
         <button class="btn btn-secondary" id="cancel-search-modal-btn">Cancel</button>
-        <button class="btn btn-primary" id="apply-search-lyrics-btn" style="background: #059669; border-color: #10b981; color: #fff; display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 1.2rem; font-weight: 600;">
-          <span id="apply-lyrics-icon">💾</span> <span id="apply-lyrics-text">Apply & Sync to Music</span>
-        </button>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end;">
+          <button class="btn btn-primary" id="btn-modal-deep-align" style="background: #6d28d9; border-color: #8b5cf6; color: #fff; display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 1.05rem; font-weight: 600;" title="Align pasted lyrics globally using MMS_FA (ignores any LRC timestamps; prefers vocals.opus)">
+            <span>🎯</span> <span id="modal-deep-align-text">Deep Align (Ignore LRC)</span>
+          </button>
+          <button class="btn btn-primary" id="apply-search-lyrics-btn" style="background: #059669; border-color: #10b981; color: #fff; display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 1.15rem; font-weight: 600;">
+            <span id="apply-lyrics-icon">💾</span> <span id="apply-lyrics-text">Apply & Sync LRC</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -2419,7 +2613,13 @@ function renderSongList(songs) {
         <span class="song-badge key-badge">${formatChordAccidental(s.key || '--')}</span>
         <span class="song-badge">${s.bpm ? s.bpm + ' BPM' : '--'}</span>
         ${s.is_youtube ? '<span class="song-badge" style="color:#f87171;">▶ YT</span>' : ''}
-        ${s.has_lyrics ? '<span class="song-badge" style="color:#34d399;">🎵 LRC</span>' : ''}
+        ${s.lyrics_align_method === 'global_mms_vocals' ? '<span class="song-badge" style="color:#a78bfa;" title="Global MMS_FA aligned (vocals stem)">✨ Deep</span>'
+          : s.lyrics_align_method === 'global_mms' ? '<span class="song-badge" style="color:#a78bfa;" title="Global MMS_FA aligned (full mix)">✨ Deep</span>'
+          : s.lyrics_neural_aligned ? '<span class="song-badge" style="color:#34d399;" title="Neurallly aligned (MMS_FA)">🧠 MMS</span>'
+          : s.lyrics_aligned ? '<span class="song-badge" style="color:#fbbf24;" title="Heuristic LRC timestamps only">♪ LRC</span>'
+          : s.has_lyrics ? '<span class="song-badge" style="color:#94a3b8;" title="Unaligned lyrics">♪ Text</span>'
+          : ''}
+        ${s.has_stems ? '<span class="song-badge" style="color:#38bdf8;" title="Vocals & BG stems ready">🎚️</span>' : ''}
         <span style="margin-left: auto; font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono);">${formatTime(s.duration)}</span>
       </div>
     `;
@@ -2532,6 +2732,10 @@ function loadSongIntoWorkspace(songData) {
   if (songData.audio_url) {
     nativeAudio.src = songData.audio_url;
   }
+  if (typeof refreshStemStatus === 'function' && songData.song_id) {
+    currentStemMode = 'full';
+    refreshStemStatus(songData.song_id);
+  }
 
   // Populate Modern Header & Metadata (Fully null-safe!)
   const meta = songData.metadata || {};
@@ -2587,12 +2791,24 @@ function loadSongIntoWorkspace(songData) {
   // Update Favorite Header Button
   updateHeaderFavButton(Boolean(songData.is_favorite));
 
-  if (songData.lyrics_neural_aligned) {
-    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Aligned ✓";
-    if (neuralAlignIcon) neuralAlignIcon.textContent = "✅";
+  if (songData.lyrics_align_method === 'global_mms_vocals' || songData.lyrics_align_method === 'global_mms') {
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Deep ✓";
+    if (neuralAlignIcon) neuralAlignIcon.textContent = "✨";
+    if (btnNeuralAlign) btnNeuralAlign.title = songData.lyrics_align_method === 'global_mms_vocals'
+      ? "Globally aligned via MMS_FA using isolated vocals stem"
+      : "Globally aligned via MMS_FA using full mix";
+  } else if (songData.lyrics_neural_aligned) {
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "MMS ✓";
+    if (neuralAlignIcon) neuralAlignIcon.textContent = "🧠";
+    if (btnNeuralAlign) btnNeuralAlign.title = "Neurally aligned (LRC-anchored MMS_FA)";
+  } else if (songData.lyrics_aligned) {
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "LRC ✓";
+    if (neuralAlignIcon) neuralAlignIcon.textContent = "♪";
+    if (btnNeuralAlign) btnNeuralAlign.title = "Heuristic LRC timestamps only — click to run neural alignment";
   } else {
     if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Align";
     if (neuralAlignIcon) neuralAlignIcon.textContent = "🧠";
+    if (btnNeuralAlign) btnNeuralAlign.title = "Neural Acoustic Word Alignment";
   }
 
   const saveInd = document.getElementById('save-indicator');
@@ -3586,6 +3802,7 @@ submitSearchLyricsBtn?.addEventListener('click', async () => {
     const resData = await res.json();
     searchLyricTextarea.value = resData.lyrics || '';
     updateLyricsLineCount();
+    if (typeof detectModalLyricsFormat === 'function') detectModalLyricsFormat();
 
     searchLyricStatus.style.background = 'rgba(16, 185, 129, 0.15)';
     searchLyricStatus.style.color = '#6ee7b7';
@@ -3815,8 +4032,8 @@ document.getElementById('btn-delete-song')?.addEventListener('click', () => {
   deleteSong(currentSong.song_id, currentSong.metadata?.title || currentSong.filename);
 });
 
-// Neural Acoustic Alignment with MMS_FA
-btnNeuralAlign?.addEventListener('click', async () => {
+// Neural Acoustic Alignment with MMS_FA (tap-friendly popover on tablets & desktop)
+async function runLrcAnchoredNeuralAlign() {
   if (!currentSong || !currentSong.song_id) return;
 
   const originalIcon = neuralAlignIcon.textContent;
@@ -3918,10 +4135,51 @@ btnNeuralAlign?.addEventListener('click', async () => {
     neuralAlignBtnText.textContent = originalText;
     btnNeuralAlign.disabled = false;
   }
+}
+
+const alignMenuDropdown = document.getElementById('align-menu-dropdown');
+const alignStatusDetail = document.getElementById('align-status-detail');
+
+function updateAlignStatusDetail() {
+  if (!alignStatusDetail || !currentSong) return;
+  const method = currentSong.lyrics_align_method;
+  const hasVox = Boolean(currentStemStatus && currentStemStatus.available);
+  let statusLine = 'Not aligned yet';
+  if (method === 'global_mms_vocals') statusLine = '✨ Globally aligned (MMS_FA · vocals stem)';
+  else if (method === 'global_mms') statusLine = '✨ Globally aligned (MMS_FA · full mix)';
+  else if (currentSong.lyrics_neural_aligned) statusLine = '🧠 LRC-anchored neural alignment (MMS_FA)';
+  else if (currentSong.lyrics_aligned) statusLine = '♪ Heuristic LRC timestamps only';
+  const stemLine = hasVox ? 'Stems: Ready (vocals.opus)' : 'Stems: Not separated (using full mix)';
+  alignStatusDetail.innerHTML = `<strong style="color: var(--text);">${statusLine}</strong><br>${stemLine}`;
+}
+
+btnNeuralAlign?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!currentSong) return;
+  updateAlignStatusDetail();
+  moreMenuDropdown?.classList.remove('open');
+  alignMenuDropdown?.classList.toggle('open');
+});
+alignMenuDropdown?.addEventListener('click', (e) => {
+  if (e.target.closest('.more-menu-item')) {
+    alignMenuDropdown.classList.remove('open');
+  }
+});
+document.addEventListener('click', (e) => {
+  if (alignMenuDropdown?.classList.contains('open') && !e.target.closest('#align-menu-wrap')) {
+    alignMenuDropdown.classList.remove('open');
+  }
+});
+document.getElementById('btn-run-lrc-align')?.addEventListener('click', runLrcAnchoredNeuralAlign);
+document.getElementById('btn-run-deep-align-from-pop')?.addEventListener('click', () => {
+  document.getElementById('btn-deep-realign')?.click();
+});
+document.getElementById('btn-open-shift-from-pop')?.addEventListener('click', () => {
+  document.getElementById('btn-shift-lyrics-open')?.click();
 });
 
 // Modal Open & Close Listeners
-btnOpenAlignModal.addEventListener('click', () => {
+btnOpenAlignModal?.addEventListener('click', () => {
   if (!currentSong || !currentSong.song_id) return;
   // Pre-fill existing transcript if present
   if (currentSong.official_lyrics) {
@@ -4393,6 +4651,609 @@ document.getElementById('meta-key-pill')?.addEventListener('click', toggleAccide
 
 // Initialize Accidental UI
 updateAccidentalModeUI();
+
+// ==========================================
+// Vocal / Background Stem Playback & Separation
+// ==========================================
+let currentStemMode = 'full';
+let currentStemStatus = null;
+let stemPollTimer = null;
+
+let stemWasInProgress = false;
+
+function formatElapsed(sec) {
+  if (sec == null || !isFinite(sec)) return '';
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+function setStemButtonsUI(status) {
+  currentStemStatus = status;
+  const btnFull = document.getElementById('stem-btn-full');
+  const btnVox = document.getElementById('stem-btn-vocals');
+  const btnBg = document.getElementById('stem-btn-instrumental');
+  const btnSep = document.getElementById('btn-separate-stems');
+  const sepIcon = document.getElementById('stems-icon');
+  const sepText = document.getElementById('stems-btn-text');
+  const statusBox = document.getElementById('status-box');
+  const statusText = document.getElementById('status-text');
+  const progressBar = document.getElementById('progress-bar');
+
+  const ready = Boolean(status && status.available);
+  const busy = Boolean(status && status.in_progress);
+  const pct = typeof status?.progress === 'number' ? Math.max(0, Math.min(100, status.progress)) : 0;
+  const stage = status?.stage || 'Separating stems...';
+  const eta = status?.eta ? ` · ETA ${status.eta}` : '';
+  const elapsed = status?.elapsed_sec != null ? ` · ${formatElapsed(status.elapsed_sec)} elapsed` : '';
+
+  if (btnVox) {
+    btnVox.disabled = !ready;
+    btnVox.title = ready ? 'Play Vocals only' : 'Vocals only (click Stems to separate)';
+  }
+  if (btnBg) {
+    btnBg.disabled = !ready;
+    btnBg.title = ready ? 'Play Background / Instrumental only' : 'Background only (click Stems to separate)';
+  }
+  if (btnSep) {
+    btnSep.disabled = busy;
+    if (busy) {
+      if (sepIcon) sepIcon.textContent = '⏳';
+      if (sepText) sepText.textContent = pct > 0 ? `${pct}%` : 'Starting...';
+      btnSep.title = `${stage} — ${pct}%${eta}`;
+    } else if (ready) {
+      if (sepIcon) sepIcon.textContent = '✅';
+      if (sepText) sepText.textContent = 'Stems';
+      btnSep.title = 'Stems ready (click to re-separate)';
+    } else {
+      if (sepIcon) sepIcon.textContent = '🎚️';
+      if (sepText) sepText.textContent = 'Stems';
+      btnSep.title = 'Separate Vocals & Background (MDX-Net ONNX)';
+    }
+  }
+
+  // Update the main workspace progress bar during separation
+  if (statusBox && statusText && progressBar) {
+    if (busy) {
+      stemWasInProgress = true;
+      statusBox.style.display = 'block';
+      statusText.style.color = 'var(--accent)';
+      statusText.textContent = `${stage} — ${pct}%${eta}${elapsed}`;
+      progressBar.style.backgroundColor = '';
+      progressBar.style.width = `${Math.max(3, pct)}%`;
+    } else if (stemWasInProgress && status?.error) {
+      stemWasInProgress = false;
+      statusBox.style.display = 'block';
+      statusText.style.color = '#ef4444';
+      statusText.textContent = `Stem separation failed: ${status.error}`;
+      progressBar.style.backgroundColor = '#ef4444';
+      progressBar.style.width = '100%';
+    } else if (stemWasInProgress && ready) {
+      stemWasInProgress = false;
+      statusBox.style.display = 'block';
+      statusText.style.color = '#34d399';
+      statusText.textContent = `✅ Stems ready! Switch between Full, Vox, and BG above.${elapsed}`;
+      progressBar.style.backgroundColor = '#34d399';
+      progressBar.style.width = '100%';
+      setTimeout(() => {
+        if (currentStemStatus && !currentStemStatus.in_progress) {
+          statusBox.style.display = 'none';
+          progressBar.style.backgroundColor = '';
+        }
+      }, 4000);
+    }
+  }
+
+  [btnFull, btnVox, btnBg].forEach(b => {
+    if (!b) return;
+    b.classList.toggle('active', b.dataset.stem === currentStemMode);
+  });
+}
+
+function stopStemPolling() {
+  if (stemPollTimer) {
+    clearTimeout(stemPollTimer);
+    stemPollTimer = null;
+  }
+}
+
+async function refreshStemStatus(songId) {
+  stopStemPolling();
+  if (!songId) return;
+  try {
+    const res = await fetch(`/api/songs/${encodeURIComponent(songId)}/stems`);
+    if (!res.ok) return;
+    const status = await res.json();
+    if (!currentSong || currentSong.song_id !== songId) return;
+    setStemButtonsUI(status);
+    if (status.in_progress) {
+      stemPollTimer = setTimeout(() => refreshStemStatus(songId), 1500);
+    }
+  } catch (e) {
+    console.warn('Stem status fetch failed:', e);
+  }
+}
+
+function switchStemMode(mode) {
+  if (!currentSong || !currentSong.audio_url) return;
+  if (mode === currentStemMode) return;
+  if (mode !== 'full' && (!currentStemStatus || !currentStemStatus.available)) return;
+
+  const targetUrl =
+    mode === 'full'
+      ? currentSong.audio_url
+      : mode === 'vocals'
+        ? currentStemStatus.vocals_url
+        : currentStemStatus.instrumental_url;
+  if (!targetUrl) return;
+
+  const wasPlaying = !nativeAudio.paused && !nativeAudio.ended;
+  const savedTime = nativeAudio.currentTime || 0;
+  const savedRate = nativeAudio.playbackRate || 1;
+
+  currentStemMode = mode;
+  setStemButtonsUI(currentStemStatus);
+
+  const onLoaded = () => {
+    nativeAudio.removeEventListener('loadedmetadata', onLoaded);
+    nativeAudio.playbackRate = savedRate;
+    try {
+      nativeAudio.currentTime = Math.min(savedTime, isFinite(nativeAudio.duration) ? nativeAudio.duration : savedTime);
+    } catch (_) {}
+    if (wasPlaying) {
+      nativeAudio.play().catch(() => {});
+    }
+  };
+  nativeAudio.addEventListener('loadedmetadata', onLoaded);
+  nativeAudio.src = targetUrl;
+  nativeAudio.load();
+}
+
+['stem-btn-full', 'stem-btn-vocals', 'stem-btn-instrumental'].forEach(id => {
+  const el = document.getElementById(id);
+  el?.addEventListener('click', () => switchStemMode(el.dataset.stem));
+});
+
+document.getElementById('btn-separate-stems')?.addEventListener('click', async () => {
+  if (!currentSong || !currentSong.song_id) return;
+  const songId = currentSong.song_id;
+  const force = Boolean(currentStemStatus && currentStemStatus.available && confirm('Stems already exist for this song. Re-separate them?'));
+  if (currentStemStatus && currentStemStatus.available && !force) return;
+
+  setStemButtonsUI({ ...(currentStemStatus || {}), in_progress: true });
+  try {
+    const res = await fetch(`/api/songs/${encodeURIComponent(songId)}/stems/separate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ force }),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(err || 'Failed to start separation');
+    }
+    const status = await res.json();
+    setStemButtonsUI(status);
+    if (status.in_progress) {
+      stemPollTimer = setTimeout(() => refreshStemStatus(songId), 1500);
+    }
+  } catch (e) {
+    alert('Stem separation failed: ' + e.message);
+    refreshStemStatus(songId);
+  }
+});
+
+// ==========================================
+// ⋮ Overflow Menu
+// ==========================================
+const moreMenuBtn = document.getElementById('btn-more-menu');
+const moreMenuDropdown = document.getElementById('more-menu-dropdown');
+
+moreMenuBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  moreMenuDropdown?.classList.toggle('open');
+});
+moreMenuDropdown?.addEventListener('click', (e) => {
+  if (e.target.closest('.more-menu-item')) {
+    moreMenuDropdown.classList.remove('open');
+  }
+});
+document.addEventListener('click', (e) => {
+  if (moreMenuDropdown?.classList.contains('open') && !e.target.closest('#more-menu-wrap')) {
+    moreMenuDropdown.classList.remove('open');
+  }
+});
+</script>
+
+<!-- Floating bottom-right Play/Pause button -->
+<button class="floating-play-fab" id="floating-play-fab" title="Play / Pause" aria-label="Play audio">
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" style="display: block;" aria-hidden="true">
+    <path d="M8.3 5v14l11.4-7z"/>
+  </svg>
+</button>
+
+<!-- Shift / Anchor All Lyrics Modal -->
+<div class="shift-modal-backdrop" id="shift-lyrics-modal">
+  <div class="shift-modal-card">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <strong style="font-size: 0.98rem;">⏱️ Shift / Anchor Lyrics</strong>
+      <button class="btn-micro" id="shift-modal-close" style="padding: 2px 7px;">✕</button>
+    </div>
+    <div id="shift-lyrics-info" style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.45;"></div>
+    <button class="btn btn-primary" id="btn-anchor-first-lyric" style="background: #f59e0b; border-color: #f59e0b; color: #0f1318; font-weight: 700; padding: 0.5rem 0.75rem; border-radius: 7px; cursor: pointer;">
+      ⚓ Anchor First Lyric to Current Time
+    </button>
+    <div style="display: flex; flex-direction: column; gap: 0.3rem;">
+      <div style="font-size: 0.74rem; color: var(--text-muted); font-weight: 600;">Shift scope:</div>
+      <div id="shift-scope-toggle" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem;">
+        <button type="button" class="btn-micro active" data-shift-scope="all" style="justify-content: center;">All</button>
+        <button type="button" class="btn-micro" data-shift-scope="after" style="justify-content: center;">From here →</button>
+        <button type="button" class="btn-micro" data-shift-scope="before" style="justify-content: center;">← Before here</button>
+      </div>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 0.35rem; justify-content: space-between;">
+      <button class="btn-micro" data-shift-delta="-10">-10s</button>
+      <button class="btn-micro" data-shift-delta="-5">-5s</button>
+      <button class="btn-micro" data-shift-delta="-1">-1s</button>
+      <button class="btn-micro" data-shift-delta="1">+1s</button>
+      <button class="btn-micro" data-shift-delta="5">+5s</button>
+      <button class="btn-micro" data-shift-delta="10">+10s</button>
+    </div>
+    <div style="display: flex; gap: 0.4rem; align-items: center;">
+      <input type="number" step="0.5" id="shift-custom-input" placeholder="Custom sec (e.g. -60.5)" style="flex: 1; padding: 0.38rem 0.55rem; border-radius: 6px; border: 1px solid var(--border); background: rgba(0,0,0,0.25); color: var(--text); font-size: 0.84rem;">
+      <button class="btn-micro" id="btn-shift-custom-apply" style="padding: 0.38rem 0.75rem;">Apply</button>
+    </div>
+    <div id="shift-lyrics-status" style="font-size: 0.8rem; min-height: 1.1em;"></div>
+  </div>
+</div>
+
+<script>
+// ==========================================
+// Floating Yellow Play/Pause FAB (after DOM element exists)
+// ==========================================
+const PLAY_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" style="display: block;" aria-hidden="true"><path d="M8.3 5v14l11.4-7z"/></svg>';
+const PAUSE_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" style="display: block;" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+
+const floatingPlayFab = document.getElementById('floating-play-fab');
+function syncFloatingPlayFab() {
+  if (!floatingPlayFab) return;
+  const audioEl = document.getElementById('native-audio');
+  const playing = Boolean(audioEl && !audioEl.paused && !audioEl.ended);
+  floatingPlayFab.innerHTML = playing ? PAUSE_SVG : PLAY_SVG;
+  floatingPlayFab.classList.toggle('is-playing', playing);
+  floatingPlayFab.setAttribute('aria-label', playing ? 'Pause audio' : 'Play audio');
+}
+floatingPlayFab?.addEventListener('click', () => {
+  document.getElementById('play-pause-btn')?.click();
+});
+const _fabAudio = document.getElementById('native-audio');
+_fabAudio?.addEventListener('play', syncFloatingPlayFab);
+_fabAudio?.addEventListener('playing', syncFloatingPlayFab);
+_fabAudio?.addEventListener('pause', syncFloatingPlayFab);
+_fabAudio?.addEventListener('ended', syncFloatingPlayFab);
+syncFloatingPlayFab();
+
+// ==========================================
+// Shift / Anchor All Lyrics Modal (after DOM element exists)
+// ==========================================
+const shiftModal = document.getElementById('shift-lyrics-modal');
+const shiftInfoText = document.getElementById('shift-lyrics-info');
+const shiftCustomInput = document.getElementById('shift-custom-input');
+const shiftStatusMsg = document.getElementById('shift-lyrics-status');
+
+function getFirstLrcTimeFromSong(song) {
+  const lrc = song?.lrc_lyrics || '';
+  const m = lrc.match(/\[(\d+):(\d+(?:\.\d+)?)\]/);
+  if (!m) return null;
+  return parseInt(m[1], 10) * 60 + parseFloat(m[2]);
+}
+
+function fmtSec(sec) {
+  if (sec == null || !isFinite(sec)) return '--:--';
+  const s = Math.max(0, sec);
+  const m = Math.floor(s / 60);
+  const r = Math.floor(s % 60);
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+let currentShiftScope = 'all';
+
+function updateShiftScopeUI() {
+  document.querySelectorAll('[data-shift-scope]').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-shift-scope') === currentShiftScope);
+  });
+  const firstLrc = getFirstLrcTimeFromSong(currentSong);
+  const curTime = nativeAudio.currentTime || 0;
+  if (shiftInfoText) {
+    if (firstLrc == null) {
+      shiftInfoText.textContent = 'This song has no timestamped [mm:ss] LRC lyrics to shift.';
+    } else if (currentShiftScope === 'after') {
+      shiftInfoText.textContent = `Nudge/apply will shift lines at or after ${fmtSec(curTime)} (${curTime.toFixed(1)}s) onward.`;
+    } else if (currentShiftScope === 'before') {
+      shiftInfoText.textContent = `Nudge/apply will shift lines at or before ${fmtSec(curTime)} (${curTime.toFixed(1)}s).`;
+    } else {
+      const estDelta = (curTime - firstLrc).toFixed(1);
+      shiftInfoText.textContent = `First lyric is at ${fmtSec(firstLrc)} (${firstLrc.toFixed(1)}s). Playhead is ${fmtSec(curTime)} → anchoring shifts all lines by ${estDelta > 0 ? '+' : ''}${estDelta}s.`;
+    }
+  }
+}
+
+document.querySelectorAll('[data-shift-scope]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentShiftScope = btn.getAttribute('data-shift-scope') || 'all';
+    updateShiftScopeUI();
+  });
+});
+
+function openShiftModal() {
+  if (!currentSong) return;
+  updateShiftScopeUI();
+  if (shiftStatusMsg) shiftStatusMsg.textContent = '';
+  shiftModal?.classList.add('open');
+}
+
+async function applyLyricShift(payload) {
+  if (!currentSong || !currentSong.song_id) return;
+  if (shiftStatusMsg) {
+    shiftStatusMsg.style.color = 'var(--accent)';
+    shiftStatusMsg.textContent = 'Shifting lyrics...';
+  }
+  try {
+    const res = await fetch(`/api/songs/${encodeURIComponent(currentSong.song_id)}/shift_lyrics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Shift failed');
+    const savedTime = nativeAudio.currentTime || 0;
+    const wasPlaying = !nativeAudio.paused && !nativeAudio.ended;
+    loadSongIntoWorkspace(data.song);
+    if (savedTime > 0) {
+      try { nativeAudio.currentTime = savedTime; } catch (_) {}
+    }
+    if (wasPlaying) nativeAudio.play().catch(() => {});
+    if (shiftStatusMsg) {
+      shiftStatusMsg.style.color = '#34d399';
+      shiftStatusMsg.textContent = `✅ Shifted by ${data.delta_sec >= 0 ? '+' : ''}${data.delta_sec}s!`;
+    }
+    const firstLrc = getFirstLrcTimeFromSong(data.song);
+    if (shiftInfoText && firstLrc != null) {
+      const curTime = nativeAudio.currentTime || 0;
+      shiftInfoText.textContent = `First lyric is now at ${fmtSec(firstLrc)} (${firstLrc.toFixed(1)}s). Current playback is ${fmtSec(curTime)}.`;
+    }
+  } catch (e) {
+    if (shiftStatusMsg) {
+      shiftStatusMsg.style.color = '#ef4444';
+      shiftStatusMsg.textContent = 'Error: ' + e.message;
+    }
+  }
+}
+
+document.getElementById('btn-shift-lyrics-open')?.addEventListener('click', openShiftModal);
+document.getElementById('shift-modal-close')?.addEventListener('click', () => shiftModal?.classList.remove('open'));
+shiftModal?.addEventListener('click', (e) => {
+  if (e.target === shiftModal) shiftModal.classList.remove('open');
+});
+document.getElementById('btn-anchor-first-lyric')?.addEventListener('click', () => {
+  applyLyricShift({ anchor_time: nativeAudio.currentTime || 0, scope: 'all' });
+});
+document.querySelectorAll('[data-shift-delta]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const delta = parseFloat(btn.getAttribute('data-shift-delta'));
+    if (!isNaN(delta)) {
+      applyLyricShift({ delta_sec: delta, scope: currentShiftScope, pivot_time: nativeAudio.currentTime || 0 });
+    }
+  });
+});
+document.getElementById('btn-shift-custom-apply')?.addEventListener('click', () => {
+  const delta = parseFloat(shiftCustomInput?.value || '');
+  if (isNaN(delta)) return;
+  applyLyricShift({ delta_sec: delta, scope: currentShiftScope, pivot_time: nativeAudio.currentTime || 0 });
+});
+
+// ==========================================
+// Deep Re-Align (Global MMS_FA, Ignore LRC)
+// ==========================================
+let deepAlignPollTimer = null;
+
+function stopDeepAlignPolling() {
+  if (deepAlignPollTimer) {
+    clearTimeout(deepAlignPollTimer);
+    deepAlignPollTimer = null;
+  }
+}
+
+async function pollDeepAlignStatus(songId) {
+  stopDeepAlignPolling();
+  const statusBox = document.getElementById('status-box');
+  const statusText = document.getElementById('status-text');
+  const progressBar = document.getElementById('progress-bar');
+  const btn = document.getElementById('btn-deep-realign');
+  const icon = document.getElementById('deep-align-icon');
+  const text = document.getElementById('deep-align-text');
+
+  try {
+    const res = await fetch(`/api/songs/${encodeURIComponent(songId)}/deep_align/status`);
+    if (!res.ok) return;
+    const st = await res.json();
+    if (!currentSong || currentSong.song_id !== songId) return;
+
+    if (st.in_progress) {
+      if (btn) btn.disabled = true;
+      if (icon) icon.textContent = '⏳';
+      if (text) text.textContent = `Deep Align ${st.progress || 0}%`;
+      if (statusBox && statusText && progressBar) {
+        statusBox.style.display = 'block';
+        statusText.style.color = 'var(--accent)';
+        statusText.textContent = `${st.message || 'Global aligning...'} — ${st.progress || 0}%`;
+        progressBar.style.backgroundColor = '';
+        progressBar.style.width = `${Math.max(4, st.progress || 0)}%`;
+      }
+      deepAlignPollTimer = setTimeout(() => pollDeepAlignStatus(songId), 1500);
+    } else if (st.error) {
+      if (btn) btn.disabled = false;
+      if (icon) icon.textContent = '🎯';
+      if (text) text.textContent = 'Deep Re-Align (Ignore LRC)';
+      if (statusBox && statusText && progressBar) {
+        statusBox.style.display = 'block';
+        statusText.style.color = '#ef4444';
+        statusText.textContent = `Deep Re-Align failed: ${st.error}`;
+        progressBar.style.backgroundColor = '#ef4444';
+        progressBar.style.width = '100%';
+      }
+    } else if (st.done) {
+      if (btn) btn.disabled = false;
+      if (icon) icon.textContent = '🎯';
+      if (text) text.textContent = 'Deep Re-Align (Ignore LRC)';
+      if (statusBox && statusText && progressBar) {
+        statusBox.style.display = 'block';
+        statusText.style.color = '#34d399';
+        statusText.textContent = `✨ ${st.message || 'Deep alignment complete!'}`;
+        progressBar.style.backgroundColor = '#34d399';
+        progressBar.style.width = '100%';
+        setTimeout(() => { statusBox.style.display = 'none'; progressBar.style.backgroundColor = ''; }, 4000);
+      }
+      // Reload song & sidebar badges
+      const sRes = await fetch(`/api/songs/${encodeURIComponent(songId)}`);
+      if (sRes.ok) {
+        const updated = await sRes.json();
+        loadSongIntoWorkspace(updated);
+      }
+      if (typeof loadLibraryList === 'function') loadLibraryList();
+    }
+  } catch (e) {
+    console.warn('Deep align poll error:', e);
+  }
+}
+
+document.getElementById('btn-deep-realign')?.addEventListener('click', async () => {
+  if (!currentSong || !currentSong.song_id) return;
+  const songId = currentSong.song_id;
+  const usesVox = Boolean(currentStemStatus && currentStemStatus.available);
+  const ok = confirm(
+    `Run global MMS_FA alignment ignoring all LRC timestamps?\n\n` +
+    `Audio source: ${usesVox ? 'Isolated vocals.opus stem (best accuracy)' : 'Full mix (separate stems first for best results on dense/EDM tracks)'}\n` +
+    `Estimated time: ~50–80s on CPU.`
+  );
+  if (!ok) return;
+
+  try {
+    const res = await fetch(`/api/songs/${encodeURIComponent(songId)}/deep_align`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed to start deep alignment');
+    pollDeepAlignStatus(songId);
+  } catch (e) {
+    alert('Deep Re-Align failed: ' + e.message);
+  }
+});
+
+// ==========================================
+// Smart Format Detection inside Fetch & Sync Modal
+// ==========================================
+const modalLrcOffsetBar = document.getElementById('lrc-offset-toolbar');
+const modalFormatBanner = document.getElementById('lyrics-format-banner');
+const modalDeepAlignBtn = document.getElementById('btn-modal-deep-align');
+const modalDeepAlignText = document.getElementById('modal-deep-align-text');
+
+function detectModalLyricsFormat() {
+  if (!searchLyricTextarea) return;
+  const raw = searchLyricTextarea.value || '';
+  const nonEmpty = raw.split('\n').map(l => l.trim()).filter(Boolean);
+  if (nonEmpty.length === 0) {
+    if (modalFormatBanner) modalFormatBanner.style.display = 'none';
+    if (modalLrcOffsetBar) modalLrcOffsetBar.style.display = 'flex';
+    return;
+  }
+
+  const tsRegex = /\[(\d{1,2}):(\d{2}(?:\.\d+)?)\]/;
+  const lrcMatches = nonEmpty.filter(l => tsRegex.test(l));
+  const isLrc = lrcMatches.length >= Math.max(1, Math.floor(nonEmpty.length * 0.25));
+  const hasVox = Boolean(currentStemStatus && currentStemStatus.available);
+  const srcNote = hasVox ? 'using isolated <strong>vocals.opus</strong>' : 'using full mix <em>(separate stems first for best accuracy)</em>';
+
+  if (modalFormatBanner) modalFormatBanner.style.display = 'block';
+
+  if (isLrc) {
+    if (modalLrcOffsetBar) modalLrcOffsetBar.style.display = 'flex';
+    // Check if last timestamp exceeds song duration
+    let maxTs = 0;
+    lrcMatches.forEach(l => {
+      const m = l.match(tsRegex);
+      if (m) maxTs = Math.max(maxTs, parseInt(m[1], 10) * 60 + parseFloat(m[2]));
+    });
+    const dur = Number(currentSong?.duration || currentSong?.metadata?.duration || 0);
+    const mismatch = dur > 0 && maxTs > dur + 8;
+
+    if (mismatch) {
+      modalFormatBanner.style.background = 'rgba(245, 158, 11, 0.14)';
+      modalFormatBanner.style.borderColor = 'rgba(245, 158, 11, 0.4)';
+      modalFormatBanner.style.color = '#fcd34d';
+      modalFormatBanner.innerHTML =
+        `⚠️ <strong>Timestamped LRC (${lrcMatches.length} lines)</strong> ends at <strong>${Math.round(maxTs)}s</strong>, past track end (<strong>${Math.round(dur)}s</strong>).<br>` +
+        `Recommended: <strong>🎯 Deep Align (Ignore LRC)</strong> — ${srcNote}.`;
+      if (modalDeepAlignBtn) modalDeepAlignBtn.style.boxShadow = '0 0 0 2px #a78bfa';
+      if (applySearchLyricsBtn) applySearchLyricsBtn.style.boxShadow = '';
+    } else {
+      modalFormatBanner.style.background = 'rgba(16, 185, 129, 0.12)';
+      modalFormatBanner.style.borderColor = 'rgba(16, 185, 129, 0.35)';
+      modalFormatBanner.style.color = '#6ee7b7';
+      modalFormatBanner.innerHTML =
+        `🟢 <strong>Timestamped LRC detected (${lrcMatches.length} lines)</strong>.<br>` +
+        `Recommended: <strong>💾 Apply & Sync LRC</strong> (instant), or use <strong>🎯 Deep Align</strong> if timings feel off.`;
+      if (applySearchLyricsBtn) applySearchLyricsBtn.style.boxShadow = '0 0 0 2px #34d399';
+      if (modalDeepAlignBtn) modalDeepAlignBtn.style.boxShadow = '';
+    }
+    if (applySearchLyricsBtn) applySearchLyricsBtn.style.display = 'flex';
+    if (modalDeepAlignText) modalDeepAlignText.textContent = 'Deep Align (Ignore LRC)';
+  } else {
+    // Plain text lyrics (no timestamps)
+    if (modalLrcOffsetBar) modalLrcOffsetBar.style.display = 'none';
+    modalFormatBanner.style.background = 'rgba(139, 92, 246, 0.16)';
+    modalFormatBanner.style.borderColor = 'rgba(139, 92, 246, 0.45)';
+    modalFormatBanner.style.color = '#ddd6fe';
+    modalFormatBanner.innerHTML =
+      `🟣 <strong>Plain-text lyrics detected (${nonEmpty.length} lines, no timestamps)</strong>.<br>` +
+      `Recommended: <strong>🎯 Deep Align with Audio</strong> — globally syncs every word ${srcNote} (~50–80s).`;
+    if (applySearchLyricsBtn) applySearchLyricsBtn.style.display = 'none';
+    if (modalDeepAlignBtn) modalDeepAlignBtn.style.boxShadow = '0 0 0 2px #a78bfa';
+    if (modalDeepAlignText) modalDeepAlignText.textContent = hasVox ? 'Deep Align (vocals.opus)' : 'Deep Align with Audio';
+  }
+}
+
+searchLyricTextarea?.addEventListener('input', detectModalLyricsFormat);
+submitSearchLyricsBtn?.addEventListener('click', () => {
+  setTimeout(detectModalLyricsFormat, 400);
+});
+// Also detect when modal opens
+const _origOpenSearchModal = document.getElementById('btn-fetch-syncedlyrics');
+_origOpenSearchModal?.addEventListener('click', () => setTimeout(detectModalLyricsFormat, 80));
+
+modalDeepAlignBtn?.addEventListener('click', async () => {
+  if (!currentSong || !currentSong.song_id) return;
+  const text = (searchLyricTextarea?.value || '').trim();
+  if (!text) {
+    alert('Paste plain-text or LRC lyrics first, or click Search Online.');
+    return;
+  }
+  const songId = currentSong.song_id;
+  modalDeepAlignBtn.disabled = true;
+  try {
+    const res = await fetch(`/api/songs/${encodeURIComponent(songId)}/deep_align`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lyrics_text: text }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed to start deep alignment');
+    if (lyricsSearchModal) lyricsSearchModal.style.display = 'none';
+    pollDeepAlignStatus(songId);
+  } catch (e) {
+    alert('Deep Align failed: ' + e.message);
+  } finally {
+    modalDeepAlignBtn.disabled = false;
+  }
+});
 </script>
 </body>
 </html>

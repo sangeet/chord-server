@@ -22,6 +22,7 @@ import uvicorn
 from chord_analyzer import ChordAnalyzer
 import library_manager as lm
 import vibe_matcher
+import stem_separator
 
 app = FastAPI(title="Offline Chord Finder & Song Library")
 
@@ -179,6 +180,39 @@ async def stream_song_audio(song_id: str):
     if not audio_path or not os.path.exists(audio_path):
         raise HTTPException(status_code=404, detail="Audio file not found")
     return FileResponse(audio_path, media_type=media_type)
+
+@app.get("/api/songs/{song_id}/stems")
+async def get_song_stems_endpoint(song_id: str):
+    """Return status and URLs for separated vocal / instrumental stems."""
+    if not lm.get_cached_song(song_id):
+        raise HTTPException(status_code=404, detail="Song not found in library")
+    return JSONResponse(stem_separator.get_stem_status(song_id))
+
+@app.post("/api/songs/{song_id}/stems/separate")
+async def separate_song_stems_endpoint(song_id: str, payload: dict = Body(default={})):
+    """Start background vocal / instrumental stem separation for a song."""
+    if not lm.get_cached_song(song_id):
+        raise HTTPException(status_code=404, detail="Song not found in library")
+    force = bool((payload or {}).get("force", False))
+    model_name = (payload or {}).get("model")
+    try:
+        status = stem_separator.start_separation_background(song_id, force=force, model_name=model_name)
+        return JSONResponse(status)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.api_route("/api/songs/{song_id}/stems/{stem}", methods=["GET", "HEAD"])
+async def stream_song_stem(song_id: str, stem: str):
+    """Stream separated vocals or instrumental Opus stem with range support."""
+    if stem not in ("vocals", "instrumental"):
+        raise HTTPException(status_code=400, detail="Invalid stem; must be 'vocals' or 'instrumental'")
+    paths = stem_separator.get_stem_paths(song_id)
+    stem_path = paths[stem]
+    if not os.path.isfile(stem_path):
+        raise HTTPException(status_code=404, detail=f"{stem} stem not generated yet")
+    return FileResponse(stem_path, media_type="audio/ogg; codecs=opus")
 
 @app.post("/api/songs/{song_id}/update")
 async def update_song_endpoint(song_id: str, payload: dict = Body(...)):
@@ -443,13 +477,182 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
     preview_lines = [line.strip() for line in lrc_text.splitlines() if line.strip() and not line.startswith(('[ar:', '[ti:', '[al:', '[by:', '[length:'))]
     sample_preview = "\n".join(preview_lines[:6])
 
+    bounds = lyrics_transcriber.get_lrc_bounds(lrc_text)
+    song_dur = float(song_data.get("duration") or (song_data.get("metadata") or {}).get("duration") or 0)
+    duration_warning = None
+    if bounds["last"] is not None and song_dur > 0 and bounds["last"] > song_dur + 10.0:
+        diff = round(bounds["last"] - song_dur, 1)
+        duration_warning = f"Fetched LRC ends {diff}s after song duration ({round(bounds['last'])}s vs {round(song_dur)}s). Use Shift/Anchor Lyrics if misaligned."
+
     return JSONResponse({
-        "song": updated or song_data,
+        "song_id": song_id,
+        "success": True,
+        "source": source,
         "query": query,
         "preview": sample_preview,
         "total_lines": len(preview_lines),
-        "source": source
+        "duration_warning": duration_warning,
+        "lrc_bounds": bounds,
+        "song": updated or song_data,
     })
+
+@app.post("/api/songs/{song_id}/shift_lyrics")
+async def shift_song_lyrics_endpoint(song_id: str, payload: dict = Body(...)):
+    """
+    Shift all LRC timestamps for a song either by a relative delta_sec
+    or by anchoring the first LRC line to anchor_time (seconds).
+    """
+    import lyrics_transcriber
+
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found in library")
+
+    lrc_text = song_data.get("lrc_lyrics") or ""
+    bounds = lyrics_transcriber.get_lrc_bounds(lrc_text)
+    if bounds["count"] == 0 or bounds["first"] is None:
+        raise HTTPException(status_code=400, detail="Song has no timestamped LRC lyrics to shift")
+
+    if payload.get("anchor_time") is not None:
+        anchor_time = max(0.0, float(payload["anchor_time"]))
+        delta_sec = anchor_time - bounds["first"]
+    elif payload.get("delta_sec") is not None:
+        delta_sec = float(payload["delta_sec"])
+    else:
+        raise HTTPException(status_code=400, detail="Provide either 'delta_sec' or 'anchor_time'")
+
+    scope = str(payload.get("scope") or "all").lower()
+    if scope not in ("all", "after", "before"):
+        raise HTTPException(status_code=400, detail="scope must be 'all', 'after', or 'before'")
+    pivot_time = float(payload["pivot_time"]) if payload.get("pivot_time") is not None else None
+
+    shifted_lrc = lyrics_transcriber.shift_lrc_timestamps(lrc_text, delta_sec, scope=scope, pivot_time=pivot_time)
+    bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(song_data.get("bars") or [], shifted_lrc)
+    new_bounds = lyrics_transcriber.get_lrc_bounds(shifted_lrc)
+
+    updated = lm.update_song_data(song_id, {
+        "bars": bars,
+        "lrc_lyrics": shifted_lrc,
+        "full_transcript": full_transcript,
+        "lyrics_aligned": True,
+        "lyrics_neural_aligned": False,
+    })
+
+    return JSONResponse({
+        "success": True,
+        "song_id": song_id,
+        "delta_sec": round(delta_sec, 2),
+        "scope": scope,
+        "pivot_time": pivot_time,
+        "lrc_bounds": new_bounds,
+        "song": updated,
+    })
+
+_deep_align_lock = threading.Lock()
+_deep_align_jobs = {}
+
+@app.get("/api/songs/{song_id}/deep_align/status")
+async def get_deep_align_status(song_id: str):
+    """Return progress/status of global MMS_FA deep re-alignment for a song."""
+    with _deep_align_lock:
+        job = dict(_deep_align_jobs.get(song_id, {}))
+    return JSONResponse({
+        "song_id": song_id,
+        "in_progress": bool(job.get("in_progress", False)),
+        "progress": job.get("progress", 0),
+        "message": job.get("message", ""),
+        "used_vocal_stem": job.get("used_vocal_stem"),
+        "error": job.get("error"),
+        "done": bool(job.get("done", False)),
+    })
+
+@app.post("/api/songs/{song_id}/deep_align")
+async def start_deep_align_endpoint(song_id: str, payload: dict = Body(default={})):
+    """
+    Start background global whole-song MMS_FA alignment that ignores LRC timestamps.
+    Accepts optional {"lyrics_text": "..."} to align newly pasted plain-text or LRC lyrics directly.
+    Automatically prefers library/stems/<song_id>/vocals.opus if available.
+    """
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found in library")
+
+    provided_lyrics = ((payload or {}).get("lyrics_text") or "").strip()
+    lyrics_text = provided_lyrics or (song_data.get("lrc_lyrics") or "").strip() or (song_data.get("full_transcript") or "").strip()
+    if not lyrics_text:
+        raise HTTPException(status_code=400, detail="Song has no lyrics to align")
+
+    with _deep_align_lock:
+        if _deep_align_jobs.get(song_id, {}).get("in_progress"):
+            return JSONResponse(dict(_deep_align_jobs[song_id]))
+        _deep_align_jobs[song_id] = {
+            "song_id": song_id,
+            "in_progress": True,
+            "progress": 5,
+            "message": "Starting global alignment...",
+            "used_vocal_stem": None,
+            "error": None,
+            "done": False,
+        }
+
+    def _run_deep():
+        import lyrics_transcriber
+        try:
+            stem_paths = stem_separator.get_stem_paths(song_id)
+            use_vocal = os.path.isfile(stem_paths["vocals"]) and os.path.getsize(stem_paths["vocals"]) > 0
+            if use_vocal:
+                audio_path = stem_paths["vocals"]
+            else:
+                audio_path, _ = lm.get_streamable_audio_path(song_id)
+            if not audio_path or not os.path.exists(audio_path):
+                raise FileNotFoundError("Audio file not found for song")
+
+            with _deep_align_lock:
+                _deep_align_jobs[song_id]["used_vocal_stem"] = use_vocal
+
+            def _cb(info):
+                with _deep_align_lock:
+                    _deep_align_jobs[song_id]["progress"] = int(info.get("pct", 10))
+                    prefix = "🎤 Vocals" if use_vocal else "🎵 Mix"
+                    _deep_align_jobs[song_id]["message"] = f"{prefix} · {info.get('message', '')}"
+
+            res = lyrics_transcriber.deep_align_lyrics_to_bars(
+                audio_path=audio_path,
+                bars=song_data.get("bars") or [],
+                lyrics_text=lyrics_text,
+                is_vocal_stem=use_vocal,
+                progress_callback=_cb,
+            )
+
+            lm.update_song_data(song_id, {
+                "bars": res["bars"],
+                "lrc_lyrics": res["lrc_lyrics"],
+                "full_transcript": res["full_transcript"],
+                "lyrics_aligned": True,
+                "lyrics_neural_aligned": True,
+                "lyrics_align_method": "global_mms_vocals" if use_vocal else "global_mms",
+            })
+
+            with _deep_align_lock:
+                _deep_align_jobs[song_id].update({
+                    "in_progress": False,
+                    "progress": 100,
+                    "message": f"Aligned {res['words_count']} words ({'vocals stem' if use_vocal else 'full mix'})",
+                    "error": None,
+                    "done": True,
+                })
+        except Exception as e:
+            print(f"❌ Deep alignment failed for {song_id}: {e}")
+            with _deep_align_lock:
+                _deep_align_jobs[song_id].update({
+                    "in_progress": False,
+                    "error": str(e),
+                    "message": f"Failed: {e}",
+                    "done": False,
+                })
+
+    threading.Thread(target=_run_deep, daemon=True, name=f"deep-align-{song_id}").start()
+    return JSONResponse(dict(_deep_align_jobs[song_id]))
 
 @app.post("/api/songs/{song_id}/search_lyrics")
 async def search_lyrics_endpoint(song_id: str, payload: dict = Body(default={})):

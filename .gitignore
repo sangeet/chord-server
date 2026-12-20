@@ -3,9 +3,13 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# User music & streamable audio files
+# User music, streamable audio, stems, generated song caches & backups
 library/audio/
 !library/audio/.gitkeep
+library/stems/
+library/backups/
+library/songs/*.json
+!library/songs/.gitkeep
 
 # Environments & IDEs
 .env
@@ -15,6 +19,7 @@ venv/
 .idea/
 .vscode/
 
-# Logs & temp files
+# Logs, PIDs & temp files
 *.log
+*.pid
 /tmp/

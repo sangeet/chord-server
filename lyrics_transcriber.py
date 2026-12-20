@@ -62,11 +62,17 @@ def parse_lrc_lines(lrc_text):
     """
     Parses LRC timestamped lyrics into a list of {'time': seconds, 'text': line}.
     Supports formats like [mm:ss.xx], [mm:ss.xxx], or [mm:ss].
+    Strips enhanced-LRC inline word timestamps (<mm:ss.xxx>), voice prefixes (v1:),
+    and skips metadata/credit header lines (including NetEase 作词/作曲/编曲 headers).
     """
     if not lrc_text:
         return []
     entries = []
     pattern = re.compile(r'\[(\d+):(\d+(?:\.\d+)?)\](.*)')
+    inline_ts_re = re.compile(r'<\d{1,2}:\d{2}(?:[.:]\d{1,3})?>|\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]')
+    voice_prefix_re = re.compile(r'^\s*v\d+\s*:\s*', re.IGNORECASE)
+    credit_header_re = re.compile(r'^\s*(?:[\u4e00-\u9fff]{1,6})\s*[:：]')
+
     for line in lrc_text.splitlines():
         line = line.strip()
         m = pattern.match(line)
@@ -75,10 +81,67 @@ def parse_lrc_lines(lrc_text):
             secs = float(m.group(2))
             timestamp = mins * 60.0 + secs
             text = m.group(3).strip()
-            # Ignore filler markers like '...' or metadata headers
-            if text and text != '...' and not text.startswith(('id:', 'ar:', 'ti:', 'al:', 'by:', 'length:')):
+            # Strip voice tags (e.g. "v1:") and enhanced-LRC inline timestamps (<00:40.703>)
+            text = voice_prefix_re.sub('', text)
+            text = inline_ts_re.sub(' ', text)
+            text = re.sub(r'\s+', ' ', text).strip()
+            # Ignore filler markers, metadata headers, and NetEase credit lines
+            if (
+                text
+                and text != '...'
+                and not text.startswith(('id:', 'ar:', 'ti:', 'al:', 'by:', 'length:'))
+                and not credit_header_re.match(text)
+            ):
                 entries.append({'time': timestamp, 'text': text})
     return sorted(entries, key=lambda x: x['time'])
+
+def format_lrc_timestamp(seconds):
+    """Format seconds as [mm:ss.xx], clamped to >= 0."""
+    s = max(0.0, float(seconds))
+    mins = int(s // 60)
+    rem = s - mins * 60
+    return f"[{mins:02d}:{rem:05.2f}]"
+
+def get_lrc_bounds(lrc_text):
+    """Return {'first': float|None, 'last': float|None, 'count': int} for parsed LRC lines."""
+    entries = parse_lrc_lines(lrc_text)
+    if not entries:
+        return {"first": None, "last": None, "count": 0}
+    return {
+        "first": round(entries[0]["time"], 3),
+        "last": round(entries[-1]["time"], 3),
+        "count": len(entries),
+    }
+
+def shift_lrc_timestamps(lrc_text, delta_sec, scope="all", pivot_time=None):
+    """
+    Shift [mm:ss.xx] timestamps in an LRC string by delta_sec (positive or negative).
+    scope:
+      - 'all': shift every timestamp
+      - 'after': shift timestamps >= pivot_time (from playhead onward)
+      - 'before': shift timestamps <= pivot_time (before playhead)
+    """
+    if not lrc_text:
+        return ""
+    scope = (scope or "all").lower()
+    pivot = float(pivot_time) if pivot_time is not None else 0.0
+    pattern = re.compile(r'\[(\d+):(\d+(?:\.\d+)?)\]')
+
+    def _repl(m):
+        mins = int(m.group(1))
+        secs = float(m.group(2))
+        cur_t = mins * 60.0 + secs
+        should_shift = (
+            scope == "all"
+            or (scope == "after" and cur_t >= pivot - 0.05)
+            or (scope == "before" and cur_t <= pivot + 0.05)
+        )
+        if not should_shift:
+            return m.group(0)
+        new_t = max(0.0, cur_t + float(delta_sec))
+        return format_lrc_timestamp(new_t)
+
+    return pattern.sub(_repl, lrc_text)
 
 def sanitize_lyrics_text(text):
     """
@@ -328,6 +391,26 @@ def neural_align_lyrics_to_bars(audio_path, bars, lyrics_text, progress_callback
     plain_lines = []
 
     if lrc_entries:
+        # Auto global pre-shift when LRC extends significantly past the audio duration
+        # (common when a music-video LRC with a long intro is paired with an album-edit track)
+        last_t = lrc_entries[-1]['time']
+        first_t = lrc_entries[0]['time']
+        if total_dur > 0 and last_t > total_dur + 5.0:
+            auto_delta = (total_dur - 2.0) - last_t
+            if first_t + auto_delta < 0.0:
+                auto_delta = -first_t
+            if abs(auto_delta) >= 2.0:
+                print(f"⏱️ Auto pre-shifting LRC by {auto_delta:+.2f}s (LRC ended at {last_t:.1f}s > audio {total_dur:.1f}s)")
+                lrc_entries = [
+                    {'time': max(0.0, e['time'] + auto_delta), 'text': e['text']}
+                    for e in lrc_entries
+                ]
+                if progress_callback:
+                    progress_callback({
+                        "phase": "preshift",
+                        "message": f"Auto-shifted lyrics by {auto_delta:+.1f}s to fit track length..."
+                    })
+
         print(f"🎯 Running line-anchored MMS_FA alignment across {len(lrc_entries)} LRC lines...")
         for i, entry in enumerate(lrc_entries):
             l_start = entry['time']
@@ -494,4 +577,145 @@ def neural_align_lyrics_to_bars(audio_path, bars, lyrics_text, progress_callback
         "full_transcript": full_transcript,
         "words_count": len(aligned_words),
         "aligned_words": aligned_words
+    }
+
+
+def deep_align_lyrics_to_bars(audio_path, bars, lyrics_text, is_vocal_stem=False, progress_callback=None):
+    """
+    Global whole-song MMS_FA forced alignment that ignores all LRC timestamps.
+    - When is_vocal_stem=True (isolated vocals.opus), applies lightweight RMS silence gating
+      so single words can't latch onto empty intros or long instrumental drops.
+    - Anchors each line using its word cluster rather than trusting an outlier first word.
+    - Reuses slot_words_into_bars() and unloads MMS_FA after completion.
+    """
+    entries = parse_lrc_lines(lyrics_text)
+    if entries:
+        lines = [e["text"] for e in entries]
+    else:
+        cleaned = sanitize_lyrics_text(lyrics_text)
+        lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
+
+    if not lines or not bars:
+        raise ValueError("No lyric lines or musical bars available for alignment.")
+
+    if progress_callback:
+        progress_callback({"phase": "audio", "pct": 8, "message": "Decoding audio to 16kHz..."})
+
+    audio_np = load_audio_mono_16k(audio_path)
+    wav = torch.from_numpy(audio_np).unsqueeze(0)
+
+    if progress_callback:
+        progress_callback({"phase": "model", "pct": 18, "message": "Loading MMS_FA model..."})
+
+    model, tokenizer, aligner = get_mms_bundle()
+
+    all_words = []
+    display_words = []
+    line_word_ranges = []
+    for ln in lines:
+        s0 = len(all_words)
+        for w in ln.split():
+            cw = clean_word_for_tokenizer(w)
+            if cw:
+                all_words.append(cw)
+                display_words.append(w)
+        line_word_ranges.append((s0, len(all_words)))
+
+    if not all_words:
+        unload_mms_bundle()
+        raise ValueError("No alignable words found in lyrics.")
+
+    chunk_len = 30 * 16000
+    n_chunks = max(1, (wav.size(1) + chunk_len - 1) // chunk_len)
+    em_chunks = []
+    with torch.inference_mode():
+        for idx, off in enumerate(range(0, wav.size(1), chunk_len)):
+            seg = wav[:, off:off + chunk_len]
+            if seg.size(1) < 1600:
+                break
+            em, _ = model(seg)
+            em_chunks.append(em)
+            if progress_callback:
+                pct = 22 + int(((idx + 1) / n_chunks) * 62)
+                progress_callback({
+                    "phase": "emission",
+                    "pct": pct,
+                    "message": f"Analyzing audio ({idx + 1}/{n_chunks})...",
+                })
+
+    emission = torch.cat(em_chunks, dim=1)
+    n_frames = emission.size(1)
+    ratio = (wav.size(1) / n_frames) / 16000.0
+
+    # Silence/energy gating on isolated vocal stems to prevent words jumping across EDM drops/intros
+    if is_vocal_stem and n_frames > 0:
+        frame_samples = max(1, int(round(ratio * 16000)))
+        usable = n_frames * frame_samples
+        if usable <= len(audio_np):
+            frames = audio_np[:usable].reshape(n_frames, frame_samples)
+        else:
+            pad = np.zeros(usable - len(audio_np), dtype=audio_np.dtype)
+            frames = np.concatenate([audio_np, pad]).reshape(n_frames, frame_samples)
+        rms = np.sqrt(np.mean(frames ** 2, axis=1) + 1e-12)
+        p95 = float(np.percentile(rms, 95))
+        if p95 > 1e-5:
+            silent = rms < (p95 * 0.04)
+            em_gated = emission[0].clone()
+            em_gated[silent, 0] += 6.0
+            emission_for_align = em_gated
+        else:
+            emission_for_align = emission[0]
+    else:
+        emission_for_align = emission[0]
+
+    if progress_callback:
+        progress_callback({"phase": "align", "pct": 88, "message": "Running global monotonic alignment..."})
+
+    tokens = tokenizer(all_words)
+    token_spans = aligner(emission_for_align, tokens)
+
+    aligned_words = []
+    for wi, dw in enumerate(display_words):
+        if wi >= len(token_spans) or not token_spans[wi]:
+            continue
+        ws = token_spans[wi][0].start * ratio
+        we = token_spans[wi][-1].end * ratio
+        aligned_words.append({"word": dw, "start": round(ws, 3), "end": round(we, 3)})
+
+    # Build fresh LRC using word-cluster line start (avoids a single outlier first word)
+    new_lrc_lines = []
+    for ln, (wi0, wi1) in zip(lines, line_word_ranges):
+        if wi0 >= wi1 or wi0 >= len(token_spans):
+            continue
+        w_starts = [
+            token_spans[wi][0].start * ratio
+            for wi in range(wi0, min(wi1, len(token_spans)))
+            if token_spans[wi]
+        ]
+        if not w_starts:
+            continue
+        line_start = w_starts[0]
+        if len(w_starts) >= 2 and (w_starts[1] - w_starts[0]) > 2.5:
+            line_start = max(0.0, w_starts[1] - 0.35)
+        new_lrc_lines.append(f"{format_lrc_timestamp(line_start)} {ln}")
+
+    if progress_callback:
+        progress_callback({"phase": "slotting", "pct": 95, "message": "Snapping words to chords & bars..."})
+
+    updated_bars = slot_words_into_bars(aligned_words, bars)
+    full_transcript = "\n".join(lines)
+
+    model = tokenizer = aligner = wav = emission = em_chunks = None
+    unload_mms_bundle()
+
+    if progress_callback:
+        progress_callback({"phase": "done", "pct": 100, "message": "Deep alignment complete!"})
+
+    return {
+        "bars": updated_bars,
+        "full_transcript": full_transcript,
+        "words_count": len(aligned_words),
+        "aligned_words": aligned_words,
+        "lrc_lyrics": "\n".join(new_lrc_lines),
+        "used_vocal_stem": bool(is_vocal_stem),
     }

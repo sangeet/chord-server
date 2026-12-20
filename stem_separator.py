@@ -1,0 +1,344 @@
+"""
+Vocal / Instrumental Stem Separation for Offline Chord Finder.
+
+Uses ONNX MDX-Net via audio-separator on CPU (fast & lightweight on Ryzen CPUs
+without requiring CUDA/ROCm). Stems are cached as 96k Opus files under:
+    library/stems/<song_id>/vocals.opus
+    library/stems/<song_id>/instrumental.opus
+"""
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from typing import Dict, Optional
+
+import library_manager as lm
+
+STEMS_DIR = os.path.join(lm.LIBRARY_DIR, "stems")
+os.makedirs(STEMS_DIR, exist_ok=True)
+
+MODEL_CACHE_DIR = os.environ.get(
+    "AUDIO_SEPARATOR_MODEL_DIR",
+    os.path.expanduser("~/.cache/audio-separator-models"),
+)
+DEFAULT_MODEL = os.environ.get("CHORD_STEM_MODEL", "UVR-MDX-NET-Inst_HQ_3.onnx")
+
+_state_lock = threading.Lock()
+_jobs: Dict[str, Dict] = {}
+
+_TQDM_RE = re.compile(
+    r"(\d+)%\|[^|]*\|\s*(\d+)/(\d+)\s*\[([^\]<]+)(?:<([^,\]]+))?"
+)
+
+
+def _update_job(song_id: str, **fields) -> None:
+    with _state_lock:
+        cur = _jobs.get(song_id, {})
+        cur.update(fields)
+        _jobs[song_id] = cur
+
+
+def get_song_stems_dir(song_id: str) -> str:
+    return os.path.join(STEMS_DIR, song_id)
+
+
+def get_stem_paths(song_id: str) -> Dict[str, str]:
+    song_dir = get_song_stems_dir(song_id)
+    return {
+        "vocals": os.path.join(song_dir, "vocals.opus"),
+        "instrumental": os.path.join(song_dir, "instrumental.opus"),
+    }
+
+
+def get_stem_status(song_id: str) -> Dict:
+    paths = get_stem_paths(song_id)
+    has_vocals = os.path.isfile(paths["vocals"]) and os.path.getsize(paths["vocals"]) > 0
+    has_inst = os.path.isfile(paths["instrumental"]) and os.path.getsize(paths["instrumental"]) > 0
+    available = has_vocals and has_inst
+
+    with _state_lock:
+        job = dict(_jobs.get(song_id, {}))
+
+    in_progress = bool(job.get("in_progress", False))
+    started_at = job.get("started_at")
+    elapsed = job.get("elapsed_sec")
+    if in_progress and started_at:
+        elapsed = round(time.time() - started_at, 1)
+
+    return {
+        "song_id": song_id,
+        "available": available,
+        "vocals": has_vocals,
+        "instrumental": has_inst,
+        "vocals_url": f"/api/songs/{song_id}/stems/vocals" if has_vocals else None,
+        "instrumental_url": f"/api/songs/{song_id}/stems/instrumental" if has_inst else None,
+        "in_progress": in_progress,
+        "progress": 100 if (available and not in_progress) else job.get("progress", 0),
+        "stage": job.get("stage") or ("Ready" if available else "Not separated"),
+        "chunk_done": job.get("chunk_done"),
+        "chunk_total": job.get("chunk_total"),
+        "eta": job.get("eta"),
+        "error": job.get("error"),
+        "elapsed_sec": elapsed,
+        "model": job.get("model") or DEFAULT_MODEL,
+    }
+
+
+def _transcode_to_opus(input_wav: str, output_opus: str, bitrate: str = "96k") -> None:
+    tmp_out = output_opus + ".tmp.opus"
+    cmd = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", input_wav,
+        "-c:a", "libopus",
+        "-b:a", bitrate,
+        "-vbr", "on",
+        "-ar", "48000",
+        tmp_out,
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        if os.path.exists(tmp_out):
+            os.remove(tmp_out)
+        raise RuntimeError(f"FFmpeg Opus transcode failed: {res.stderr.strip()}")
+    os.replace(tmp_out, output_opus)
+
+
+def _find_source_audio(song_id: str) -> Optional[str]:
+    audio_path, _ = lm.get_streamable_audio_path(song_id)
+    if audio_path and os.path.exists(audio_path):
+        return audio_path
+    return None
+
+
+def _run_separation_worker(source_audio: str, song_dir: str, model_name: str) -> None:
+    """Entry point executed inside a subprocess so progress can be streamed & RAM reclaimed."""
+    from audio_separator.separator import Separator
+
+    os.makedirs(MODEL_CACHE_DIR, exist_ok=True)
+    os.makedirs(song_dir, exist_ok=True)
+
+    print("STEM_STAGE:Loading separation model...", flush=True)
+    with tempfile.TemporaryDirectory(prefix="stems_") as tmp_dir:
+        separator = Separator(
+            output_dir=tmp_dir,
+            output_format="WAV",
+            model_file_dir=MODEL_CACHE_DIR,
+        )
+        separator.load_model(model_filename=model_name)
+        print("STEM_STAGE:Separating vocals & background...", flush=True)
+        output_files = separator.separate(source_audio)
+
+        vocals_wav = None
+        inst_wav = None
+        for fname in output_files:
+            full_p = fname if os.path.isabs(fname) else os.path.join(tmp_dir, fname)
+            low = os.path.basename(full_p).lower()
+            if "(vocals)" in low or "_vocals" in low:
+                vocals_wav = full_p
+            elif "(instrumental)" in low or "_instrumental" in low or "(no vocals)" in low:
+                inst_wav = full_p
+
+        if not vocals_wav or not inst_wav:
+            raise RuntimeError(f"Expected vocals and instrumental outputs, got: {output_files}")
+
+        print("STEM_STAGE:Encoding Opus stems...", flush=True)
+        _transcode_to_opus(vocals_wav, os.path.join(song_dir, "vocals.opus"))
+        _transcode_to_opus(inst_wav, os.path.join(song_dir, "instrumental.opus"))
+    print("STEM_STAGE:Done", flush=True)
+
+
+def separate_song_stems(song_id: str, force: bool = False, model_name: Optional[str] = None) -> Dict:
+    """
+    Separate a song into vocals.opus and instrumental.opus inside a child process
+    while parsing live tqdm progress into _jobs[song_id].
+    """
+    model_name = model_name or DEFAULT_MODEL
+
+    if not force:
+        status = get_stem_status(song_id)
+        if status["available"]:
+            return status
+
+    source_audio = _find_source_audio(song_id)
+    if not source_audio:
+        raise FileNotFoundError(f"Audio file not found for song {song_id}")
+
+    t0 = time.time()
+    with _state_lock:
+        if _jobs.get(song_id, {}).get("in_progress"):
+            return get_stem_status(song_id)
+        _jobs[song_id] = {
+            "in_progress": True,
+            "progress": 2,
+            "stage": "Starting separation...",
+            "chunk_done": None,
+            "chunk_total": None,
+            "eta": None,
+            "error": None,
+            "started_at": t0,
+            "elapsed_sec": 0.0,
+            "model": model_name,
+        }
+
+    song_dir = get_song_stems_dir(song_id)
+    os.makedirs(song_dir, exist_ok=True)
+
+    env = os.environ.copy()
+    env["PYTHONUNBUFFERED"] = "1"
+    cmd = [
+        sys.executable,
+        os.path.abspath(__file__),
+        "--worker",
+        source_audio,
+        song_dir,
+        model_name,
+    ]
+
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=env,
+            bufsize=0,
+        )
+
+        # Read byte-by-byte / chunks and split on both \r and \n to capture tqdm updates live
+        buf = ""
+        pass_index = 0
+        last_total = None
+        tail_lines = []
+
+        assert proc.stdout is not None
+        while True:
+            ch = proc.stdout.read(256)
+            if not ch:
+                break
+            buf += ch.decode("utf-8", errors="replace")
+            parts = re.split(r"[\r\n]+", buf)
+            buf = parts.pop()  # keep incomplete tail
+
+            for line in parts:
+                s = line.strip()
+                if not s:
+                    continue
+                tail_lines.append(s)
+                if len(tail_lines) > 20:
+                    tail_lines.pop(0)
+
+                if s.startswith("STEM_STAGE:"):
+                    stage_text = s.split("STEM_STAGE:", 1)[1].strip()
+                    if "Loading" in stage_text:
+                        _update_job(song_id, stage=stage_text, progress=3)
+                    elif "Separating" in stage_text:
+                        _update_job(song_id, stage=stage_text, progress=5)
+                    elif "Encoding" in stage_text:
+                        _update_job(song_id, stage=stage_text, progress=96, eta=None)
+                    elif "Done" in stage_text:
+                        _update_job(song_id, stage="Ready", progress=100, eta=None)
+                    continue
+
+                m = _TQDM_RE.search(s)
+                if m:
+                    pct = int(m.group(1))
+                    done = int(m.group(2))
+                    total = int(m.group(3))
+                    eta_str = (m.group(5) or "").strip() or None
+                    if eta_str == "?":
+                        eta_str = None
+
+                    # Detect transition from main ONNX pass (e.g. 54 chunks) to post-process pass
+                    if last_total is not None and total != last_total and done <= 2:
+                        pass_index += 1
+                    last_total = total
+
+                    if pass_index == 0:
+                        overall = 5 + int(round(pct * 0.85))  # 5%..90%
+                        stage = f"Separating stems ({done}/{total})"
+                    else:
+                        overall = 90 + int(round(pct * 0.05))  # 90%..95%
+                        stage = f"Refining stems ({done}/{total})"
+
+                    _update_job(
+                        song_id,
+                        progress=min(overall, 95),
+                        stage=stage,
+                        chunk_done=done,
+                        chunk_total=total,
+                        eta=eta_str,
+                    )
+
+        rc = proc.wait()
+        if rc != 0:
+            err_msg = tail_lines[-1] if tail_lines else f"Worker exited with code {rc}"
+            raise RuntimeError(err_msg)
+
+        elapsed = round(time.time() - t0, 1)
+        _update_job(
+            song_id,
+            in_progress=False,
+            progress=100,
+            stage="Ready",
+            eta=None,
+            error=None,
+            elapsed_sec=elapsed,
+        )
+        return get_stem_status(song_id)
+
+    except Exception as e:
+        _update_job(
+            song_id,
+            in_progress=False,
+            stage="Failed",
+            eta=None,
+            error=str(e),
+            elapsed_sec=round(time.time() - t0, 1),
+        )
+        raise
+
+
+def start_separation_background(song_id: str, force: bool = False, model_name: Optional[str] = None) -> Dict:
+    """Kick off stem separation in a daemon thread and return current status immediately."""
+    if not force:
+        status = get_stem_status(song_id)
+        if status["available"] or status["in_progress"]:
+            return status
+
+    if not _find_source_audio(song_id):
+        raise FileNotFoundError(f"Audio file not found for song {song_id}")
+
+    with _state_lock:
+        if _jobs.get(song_id, {}).get("in_progress"):
+            return get_stem_status(song_id)
+
+    def _runner():
+        try:
+            separate_song_stems(song_id, force=force, model_name=model_name)
+        except Exception as e:
+            print(f"❌ Stem separation failed for {song_id}: {e}")
+
+    t = threading.Thread(target=_runner, daemon=True, name=f"stems-{song_id}")
+    t.start()
+    time.sleep(0.05)
+    return get_stem_status(song_id)
+
+
+def delete_song_stems(song_id: str) -> None:
+    song_dir = get_song_stems_dir(song_id)
+    if os.path.isdir(song_dir):
+        shutil.rmtree(song_dir, ignore_errors=True)
+    with _state_lock:
+        _jobs.pop(song_id, None)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 5 and sys.argv[1] == "--worker":
+        _run_separation_worker(sys.argv[2], sys.argv[3], sys.argv[4])
+    else:
+        print("Usage: python3 stem_separator.py --worker <source_audio> <song_dir> <model_name>")
+        sys.exit(2)

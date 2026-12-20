@@ -449,6 +449,12 @@ def list_library_songs():
                         "is_favorite": bool(data.get("is_favorite", False)),
                         "is_instrumental": bool(data.get("is_instrumental", False) or meta.get("is_instrumental", False)),
                         "has_lyrics": has_lyrics,
+                        "lyrics_aligned": bool(data.get("lyrics_aligned", False)),
+                        "lyrics_neural_aligned": bool(data.get("lyrics_neural_aligned", False)),
+                        "lyrics_align_method": data.get("lyrics_align_method") or (
+                            "mms" if data.get("lyrics_neural_aligned") else ("lrc" if data.get("lyrics_aligned") else None)
+                        ),
+                        "has_stems": os.path.isfile(os.path.join(LIBRARY_DIR, "stems", data.get("song_id", fname[:-5]), "vocals.opus")),
                         "is_youtube": is_yt
                     })
             except Exception as e:
@@ -483,6 +489,12 @@ def delete_song(song_id):
                     os.remove(os.path.join(AUDIO_DIR, f))
                 except Exception as e:
                     print(f"Error removing audio file {f}: {e}")
+
+    # Clean up separated stems if present
+    stems_dir = os.path.join(LIBRARY_DIR, "stems", song_id)
+    if os.path.isdir(stems_dir):
+        import shutil
+        shutil.rmtree(stems_dir, ignore_errors=True)
 
     return deleted
 
