@@ -524,7 +524,7 @@ function renderSongList(songs) {
     item.innerHTML = `
       <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.35rem;">
         <div class="song-item-t" title="${escapeHtml(s.title || s.filename)}">
-          ${s.is_favorite ? '⭐ ' : ''}${escapeHtml(s.title || s.filename)}
+          ${s.is_favorite ? '<span class="title-star">★</span> ' : ''}${escapeHtml(s.title || s.filename)}
         </div>
         <div style="display: flex; gap: 0.25rem; align-items: center; flex-shrink: 0;">
           <button class="star-btn ${s.is_favorite ? 'favorited' : ''}" data-song-id="${s.song_id}" title="${s.is_favorite ? 'Remove Favorite' : 'Mark as Favorite'}" style="background:none; border:none; cursor:pointer; font-size: 1.1rem; line-height: 1; color: ${s.is_favorite ? '#f59e0b' : 'var(--text-muted)'}; padding: 0 3px;">
@@ -537,8 +537,8 @@ function renderSongList(songs) {
         <span class="song-badge key-badge">${formatChordAccidental(s.key || '--')}</span>
         <span class="song-badge">${s.bpm ? s.bpm + ' BPM' : '--'}</span>
         ${s.is_youtube ? '<span class="song-badge" style="color:#f87171;">▶ YT</span>' : ''}
-        ${s.lyrics_align_method === 'global_mms_vocals' ? '<span class="song-badge" style="color:#a78bfa;" title="Global MMS_FA aligned (vocals stem)">✨ Deep</span>'
-          : s.lyrics_align_method === 'global_mms' ? '<span class="song-badge" style="color:#a78bfa;" title="Global MMS_FA aligned (full mix)">✨ Deep</span>'
+        ${s.lyrics_align_method === 'global_mms_vocals' ? '<span class="song-badge" style="color:#a78bfa;" title="Global MMS_FA aligned (vocals stem)">✦ Deep</span>'
+          : s.lyrics_align_method === 'global_mms' ? '<span class="song-badge" style="color:#a78bfa;" title="Global MMS_FA aligned (full mix)">✦ Deep</span>'
           : s.lyrics_neural_aligned ? '<span class="song-badge" style="color:#34d399;" title="Neurallly aligned (MMS_FA)">🧠 MMS</span>'
           : s.lyrics_aligned ? '<span class="song-badge" style="color:#fbbf24;" title="Heuristic LRC timestamps only">♪ LRC</span>'
           : s.has_lyrics ? '<span class="song-badge" style="color:#94a3b8;" title="Unaligned lyrics">♪ Text</span>'
@@ -2361,7 +2361,7 @@ const simplifyChordsBtn = document.getElementById('btn-simplify-chords');
 function updateSimplifyUI() {
   if (!simplifyChordsBtn) return;
   simplifyChordsBtn.classList.toggle('active', simplifyChordsMode);
-  simplifyChordsBtn.textContent = simplifyChordsMode ? '✨ Simple' : '✨ Simplify';
+  simplifyChordsBtn.textContent = simplifyChordsMode ? '✦ Simple' : '✦ Simplify';
 }
 updateSimplifyUI();
 simplifyChordsBtn?.addEventListener('click', () => {

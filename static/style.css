@@ -285,6 +285,14 @@
       font-size: 1.1rem !important;
       line-height: 1;
     }
+    .title-star,
+    .fav-tab-star {
+      color: #f59e0b;
+    }
+    body.light-theme .title-star,
+    body.light-theme .fav-tab-star {
+      color: #9a4306 !important;
+    }
     body.light-theme .sidebar-song-item .song-badge {
       filter: contrast(1.06);
     }

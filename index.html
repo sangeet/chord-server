@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261220n">
+  <link rel="stylesheet" href="/static/style.css?v=20261220o">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -18,7 +18,7 @@
         <input type="text" class="sidebar-search" id="search-library" placeholder="🔍 Search Title or Artist...">
         <div class="sidebar-chips" id="library-filter-tabs">
           <button class="filter-chip active" data-filter="all" id="tab-all">All (<span id="all-count">0</span>)</button>
-          <button class="filter-chip" data-filter="favorites" id="tab-favorites">⭐ Fav (<span id="fav-count">0</span>)</button>
+          <button class="filter-chip" data-filter="favorites" id="tab-favorites"><span class="fav-tab-star">★</span> Fav (<span id="fav-count">0</span>)</button>
           <button class="filter-chip" data-filter="youtube" id="tab-youtube">▶ YT (<span id="yt-count">0</span>)</button>
         </div>
         <div class="sidebar-sub-chips" id="library-subfilter-tabs">
@@ -133,7 +133,7 @@
               <button class="btn-micro" id="btn-font-down" title="Decrease Font Size">A-</button>
               <button class="btn-micro" id="btn-font-up" title="Increase Font Size">A+</button>
               <button class="btn-micro" id="btn-autoscroll" title="Hands-free auto-scroll">📜 Scroll</button>
-              <button class="btn-micro" id="btn-simplify-chords" title="Simplify chords (strip 7ths, sus2/sus4, maj7, dim, 6; keep minor & slash bass)">✨ Simplify</button>
+              <button class="btn-micro" id="btn-simplify-chords" title="Simplify chords (strip 7ths, sus2/sus4, maj7, dim, 6; keep minor & slash bass)">✦ Simplify</button>
               <button class="btn-micro" id="btn-copy-header" title="Copy Current View Text">📋 Copy</button>
               <button class="btn-micro" id="btn-print" title="Print Sheet Music">🖨️</button>
             </div>
@@ -527,6 +527,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261220n" defer></script>
+<script src="/static/app.js?v=20261220o" defer></script>
 </body>
 </html>
