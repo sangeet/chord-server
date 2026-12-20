@@ -7,6 +7,7 @@ let baseFontSize = 1.05;
 let currentActiveView = 'interactive'; // 'interactive' (Canvas) is the default Editor!
 let currentFilter = 'all';
 let filterOnlyLyrics = false;
+let filterOnlyNoLyrics = false;
 let filterOnlyStems = false;
 
 // Remote Audio State (declared at top to avoid TDZ when songs load early)
@@ -407,10 +408,13 @@ function updateFilterCounts() {
   }
 
   const subLyrics = groupSongs.filter(s => s.has_lyrics).length;
+  const subNoLyrics = groupSongs.length - subLyrics;
   const subStems = groupSongs.filter(s => s.has_stems).length;
 
   const elSubLrc = document.getElementById('sub-lyrics-count');
   if (elSubLrc) elSubLrc.textContent = subLyrics;
+  const elSubNoLrc = document.getElementById('sub-nolyrics-count');
+  if (elSubNoLrc) elSubNoLrc.textContent = subNoLyrics;
   const elSubStems = document.getElementById('sub-stems-count');
   if (elSubStems) elSubStems.textContent = subStems;
 }
@@ -426,11 +430,27 @@ document.querySelectorAll('#library-filter-tabs .filter-chip').forEach(tab => {
   });
 });
 
-// Level 2: Independent toggle chips (Lyrics, Stems — both off by default)
+// Level 2: Toggle chips (Lyrics / No Lyrics mutually exclusive, Stems independent)
 document.getElementById('subtab-lyrics')?.addEventListener('click', (e) => {
   filterOnlyLyrics = !filterOnlyLyrics;
+  if (filterOnlyLyrics) {
+    filterOnlyNoLyrics = false;
+    const noBtn = document.getElementById('subtab-nolyrics');
+    if (noBtn) { noBtn.classList.remove('active'); noBtn.setAttribute('aria-pressed', 'false'); }
+  }
   e.currentTarget.classList.toggle('active', filterOnlyLyrics);
   e.currentTarget.setAttribute('aria-pressed', String(filterOnlyLyrics));
+  applyLibraryFilters();
+});
+document.getElementById('subtab-nolyrics')?.addEventListener('click', (e) => {
+  filterOnlyNoLyrics = !filterOnlyNoLyrics;
+  if (filterOnlyNoLyrics) {
+    filterOnlyLyrics = false;
+    const yesBtn = document.getElementById('subtab-lyrics');
+    if (yesBtn) { yesBtn.classList.remove('active'); yesBtn.setAttribute('aria-pressed', 'false'); }
+  }
+  e.currentTarget.classList.toggle('active', filterOnlyNoLyrics);
+  e.currentTarget.setAttribute('aria-pressed', String(filterOnlyNoLyrics));
   applyLibraryFilters();
 });
 document.getElementById('subtab-stems')?.addEventListener('click', (e) => {
@@ -494,6 +514,8 @@ function applyLibraryFilters() {
   // Level 2: Independent toggle filters (ANDed together when enabled)
   if (filterOnlyLyrics) {
     filtered = filtered.filter(s => s.has_lyrics);
+  } else if (filterOnlyNoLyrics) {
+    filtered = filtered.filter(s => !s.has_lyrics);
   }
   if (filterOnlyStems) {
     filtered = filtered.filter(s => s.has_stems);

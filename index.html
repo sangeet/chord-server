@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261221c">
+  <link rel="stylesheet" href="/static/style.css?v=20261221d">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -23,6 +23,7 @@
         </div>
         <div class="sidebar-sub-chips" id="library-subfilter-tabs">
           <button class="subfilter-chip" data-toggle="lyrics" id="subtab-lyrics" aria-pressed="false" title="Toggle: show only songs with lyrics">🎵 Lyrics (<span id="sub-lyrics-count">0</span>)</button>
+          <button class="subfilter-chip" data-toggle="nolyrics" id="subtab-nolyrics" aria-pressed="false" title="Toggle: show only songs without lyrics">No Lyrics (<span id="sub-nolyrics-count">0</span>)</button>
           <button class="subfilter-chip" data-toggle="stems" id="subtab-stems" aria-pressed="false" title="Toggle: show only songs with separated stems">🎚️ Stems (<span id="sub-stems-count">0</span>)</button>
         </div>
       </div>
@@ -560,6 +561,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261221c" defer></script>
+<script src="/static/app.js?v=20261221d" defer></script>
 </body>
 </html>
