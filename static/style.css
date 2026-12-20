@@ -219,8 +219,33 @@
       border-color: #6ee7b7;
     }
     body.light-theme .song-badge {
-      background: #e4d4b7;
-      color: #3e2b1a;
+      background: #ecdec4;
+      color: #2a1d12;
+      border: 1px solid #c8b08a;
+    }
+    body.light-theme .song-badge[style*="#34d399"] {
+      color: #065f46 !important;
+      background: #d1fae5 !important;
+      border-color: #6ee7b7 !important;
+    }
+    body.light-theme .song-badge[style*="#fbbf24"] {
+      color: #7c3f08 !important;
+      background: #f5dfb8 !important;
+      border-color: #c99450 !important;
+    }
+    body.light-theme .song-badge[style*="#a78bfa"] {
+      color: #4c1d95 !important;
+      background: #ede9fe !important;
+      border-color: #a78bfa !important;
+    }
+    body.light-theme .song-badge[style*="#38bdf8"] {
+      color: #075985 !important;
+      background: #e0f2fe !important;
+      border-color: #7dd3fc !important;
+    }
+    body.light-theme .sidebar-song-item.active {
+      background: rgba(180, 101, 21, 0.16);
+      border-color: #b46515;
     }
     body.light-theme .ug-empty-dropzone,
     body.light-theme .ug-word-dropzone,
