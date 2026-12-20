@@ -2992,8 +2992,7 @@ function syncHiddenStems(forceSeek = false) {
     if (el.playbackRate !== nativeAudio.playbackRate) {
       el.playbackRate = nativeAudio.playbackRate;
     }
-    const drift = Math.abs((el.currentTime || 0) - t);
-    if (forceSeek || drift > 0.12) {
+    if (forceSeek) {
       try { el.currentTime = t; } catch (_) {}
     }
     if (nativeAudio.paused || nativeAudio.ended) {
@@ -3009,7 +3008,6 @@ nativeAudio.addEventListener('pause', () => syncHiddenStems(false));
 nativeAudio.addEventListener('ended', () => syncHiddenStems(false));
 nativeAudio.addEventListener('seeked', () => syncHiddenStems(true));
 nativeAudio.addEventListener('ratechange', () => syncHiddenStems(false));
-nativeAudio.addEventListener('timeupdate', () => syncHiddenStems(false));
 
 function switchStemMode(mode) {
   if (!currentSong || !currentSong.audio_url) return;
