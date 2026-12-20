@@ -749,7 +749,7 @@ function loadSongIntoWorkspace(songData) {
   }
 
   if (timeDisplay) timeDisplay.textContent = `0:00 / ${formatTime(songData.duration)}`;
-  if (seekSlider) seekSlider.value = 0;
+  if (seekSlider) { seekSlider.value = 0; seekSlider.style.setProperty('--seek-pct', '0%'); }
 
   // Update browser URL and title: keep user in their current view (Canvas / Sheet)
   const targetSub = currentActiveView === 'sheet' ? 'chart' : 'canvas';
@@ -2465,7 +2465,9 @@ nativeAudio.addEventListener('timeupdate', () => {
   const current = nativeAudio.currentTime;
   const total = currentSong?.duration || nativeAudio.duration || 1;
   timeDisplay.textContent = `${formatTime(current)} / ${formatTime(total)}`;
-  seekSlider.value = (current / total) * 100;
+  const _seekPct = (current / total) * 100;
+  seekSlider.value = _seekPct;
+  seekSlider.style.setProperty('--seek-pct', `${_seekPct}%`);
 
   // 1. Highlight active chord/word pair in Formatted Sheet view, highlight active line & scroll to middle
   let activeSheetLine = null;

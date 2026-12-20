@@ -45,18 +45,24 @@
       border-color: rgba(92, 61, 30, 0.22);
     }
     body.light-theme .clean-audio-seek {
+      --seek-pct: 0%;
       accent-color: #b46515;
     }
     body.light-theme .clean-audio-seek::-webkit-slider-runnable-track {
-      background: #d9be8c;
-      border: 1px solid #c2a066;
+      background: linear-gradient(to right, #b46515 var(--seek-pct, 0%), #ebd070 var(--seek-pct, 0%));
+      border: 1px solid #b88b3a;
       border-radius: 6px;
       height: 7px;
     }
     body.light-theme .clean-audio-seek::-moz-range-track {
-      background: #d9be8c;
-      border: 1px solid #c2a066;
+      background: #ebd070;
+      border: 1px solid #b88b3a;
       border-radius: 6px;
+      height: 7px;
+    }
+    body.light-theme .clean-audio-seek::-moz-range-progress {
+      background: #b46515;
+      border-radius: 6px 0 0 6px;
       height: 7px;
     }
     body.light-theme .clean-audio-seek::-webkit-slider-thumb {
@@ -255,24 +261,24 @@
       border: 1px solid #c8b08a;
     }
     body.light-theme .song-badge[style*="#34d399"] {
-      color: #065f46 !important;
-      background: #d1fae5 !important;
-      border-color: #6ee7b7 !important;
+      color: #234725 !important;
+      background: #d9e4d2 !important;
+      border-color: #9ab38f !important;
     }
     body.light-theme .song-badge[style*="#fbbf24"] {
-      color: #7c3f08 !important;
-      background: #f5dfb8 !important;
-      border-color: #c99450 !important;
+      color: #6b4010 !important;
+      background: #ecdbb8 !important;
+      border-color: #bfa068 !important;
     }
     body.light-theme .song-badge[style*="#a78bfa"] {
-      color: #4c1d95 !important;
-      background: #ede9fe !important;
-      border-color: #a78bfa !important;
+      color: #442b5e !important;
+      background: #dfd4e4 !important;
+      border-color: #a893b8 !important;
     }
     body.light-theme .song-badge[style*="#38bdf8"] {
-      color: #075985 !important;
-      background: #e0f2fe !important;
-      border-color: #7dd3fc !important;
+      color: #1d4357 !important;
+      background: #d2dfe6 !important;
+      border-color: #8faab8 !important;
     }
     body.light-theme .sidebar-song-item.active {
       background: rgba(180, 101, 21, 0.16);
