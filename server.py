@@ -21,7 +21,6 @@ import uvicorn
 
 from chord_analyzer import ChordAnalyzer
 import library_manager as lm
-import vibe_matcher
 import stem_separator
 
 app = FastAPI(title="Offline Chord Finder & Song Library")
@@ -94,63 +93,6 @@ async def view_clean_chart_endpoint(song_id: str):
     return HTMLResponse(chart_view.render_clean_chart_html(song_data, library_songs=library_songs))
 
 PORT = int(os.environ.get("CHORD_SERVER_PORT", 8085))
-
-@app.get("/vibe", response_class=HTMLResponse)
-@app.head("/vibe", response_class=HTMLResponse)
-async def get_vibe_mobile_ui():
-    """Serves the mobile-friendly AI Vibe Matcher & Clementine Playlist Creator."""
-    vibe_path = os.path.join(BASE_DIR, "vibe_mobile.html")
-    with open(vibe_path, "r", encoding="utf-8") as f:
-        return f.read()
-
-@app.get("/api/vibe/library_search")
-async def api_vibe_library_search(q: str = ""):
-    matches = vibe_matcher.search_library_songs(query=q, limit=15)
-    return JSONResponse(matches)
-
-@app.post("/api/vibe/search")
-async def api_vibe_search(payload: dict = Body(...)):
-    prompt = payload.get("prompt", "").strip()
-    seed_song_id = payload.get("seed_song_id")
-    if not prompt and not seed_song_id:
-        raise HTTPException(status_code=400, detail="Either a prompt or seed song is required")
-    try:
-        results = vibe_matcher.search_vibe_tracks(
-            prompt=prompt,
-            seed_song_id=seed_song_id,
-            artist_filter=payload.get("artist"),
-            key_filter=payload.get("key"),
-            tempo_filter=payload.get("tempo"),
-            instrumental_filter=payload.get("instrumental"),
-            limit=payload.get("limit"),
-            min_score=payload.get("threshold")
-        )
-        return JSONResponse(results)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/api/vibe/create")
-async def api_vibe_create(payload: dict = Body(...)):
-    name = payload.get("name", "Vibe_Mix").strip()
-    tracks = payload.get("tracks", [])
-    auto_play = payload.get("auto_play", False)
-    if not tracks:
-        raise HTTPException(status_code=400, detail="No tracks provided for playlist")
-    try:
-        res = vibe_matcher.save_m3u_playlist(name=name, tracks=tracks, auto_play=auto_play)
-        return JSONResponse(res)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.get("/api/vibe/player/status")
-async def api_vibe_player_status():
-    status = vibe_matcher.get_clementine_mpris_status()
-    return JSONResponse(status)
-
-@app.post("/api/vibe/player/{action}")
-async def api_vibe_player_action(action: str):
-    res = vibe_matcher.clementine_player_control(action)
-    return JSONResponse(res)
 
 @app.get("/api/lan_info")
 async def get_lan_info():
