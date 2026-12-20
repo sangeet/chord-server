@@ -421,12 +421,16 @@ e.g.
 </div>
 
 
-<!-- Floating bottom-right Play/Pause button -->
-<button class="floating-play-fab" id="floating-play-fab" title="Play / Pause" aria-label="Play audio">
-  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" style="display: block;" aria-hidden="true">
-    <path d="M8.3 5v14l11.4-7z"/>
-  </svg>
-</button>
+<!-- Floating bottom-right quick-switch stem buttons + Play/Pause FAB -->
+<div class="floating-fab-stack">
+  <button class="floating-stem-fab" id="fab-stem-vocals" data-stem="vocals" disabled title="Vocals only (tap again for Full Mix)" aria-label="Toggle vocals only">🎤</button>
+  <button class="floating-stem-fab" id="fab-stem-instrumental" data-stem="instrumental" disabled title="Instruments / Background only (tap again for Full Mix)" aria-label="Toggle instrumental only">🎸</button>
+  <button class="floating-play-fab" id="floating-play-fab" title="Play / Pause" aria-label="Play audio">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" style="display: block;" aria-hidden="true">
+      <path d="M8.3 5v14l11.4-7z"/>
+    </svg>
+  </button>
+</div>
 
 <!-- Shift / Anchor All Lyrics Modal -->
 <div class="shift-modal-backdrop" id="shift-lyrics-modal">

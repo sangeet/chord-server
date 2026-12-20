@@ -2687,6 +2687,24 @@ function setStemButtonsUI(status) {
     if (!b) return;
     b.classList.toggle('active', b.dataset.stem === currentStemMode);
   });
+
+  // Sync floating quick-switch stem FABs
+  const fabVox = document.getElementById('fab-stem-vocals');
+  const fabBg = document.getElementById('fab-stem-instrumental');
+  if (fabVox) {
+    fabVox.disabled = !ready;
+    fabVox.classList.toggle('active', ready && currentStemMode === 'vocals');
+    fabVox.title = ready
+      ? (currentStemMode === 'vocals' ? 'Playing Vocals (tap for Full Mix)' : 'Switch to Vocals only')
+      : 'Vocals only (separate stems first)';
+  }
+  if (fabBg) {
+    fabBg.disabled = !ready;
+    fabBg.classList.toggle('active', ready && currentStemMode === 'instrumental');
+    fabBg.title = ready
+      ? (currentStemMode === 'instrumental' ? 'Playing Instruments (tap for Full Mix)' : 'Switch to Instruments only')
+      : 'Instruments only (separate stems first)';
+  }
 }
 
 function stopStemPolling() {
@@ -2751,6 +2769,14 @@ function switchStemMode(mode) {
 ['stem-btn-full', 'stem-btn-vocals', 'stem-btn-instrumental'].forEach(id => {
   const el = document.getElementById(id);
   el?.addEventListener('click', () => switchStemMode(el.dataset.stem));
+});
+['fab-stem-vocals', 'fab-stem-instrumental'].forEach(id => {
+  const el = document.getElementById(id);
+  el?.addEventListener('click', () => {
+    const stem = el.dataset.stem;
+    // Tap again to toggle back to Full Mix
+    switchStemMode(currentStemMode === stem ? 'full' : stem);
+  });
 });
 
 document.getElementById('btn-separate-stems')?.addEventListener('click', async () => {
