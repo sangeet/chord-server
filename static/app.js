@@ -2912,36 +2912,11 @@ function setStemButtonsUI(status) {
     }
   }
 
-  // Update the main workspace progress bar during separation
-  if (statusBox && statusText && progressBar) {
-    if (busy) {
-      stemWasInProgress = true;
-      statusBox.style.display = 'block';
-      statusText.style.color = 'var(--accent)';
-      statusText.textContent = `${stage} — ${pct}%${eta}${elapsed}`;
-      progressBar.style.backgroundColor = '';
-      progressBar.style.width = `${Math.max(3, pct)}%`;
-    } else if (stemWasInProgress && status?.error) {
-      stemWasInProgress = false;
-      statusBox.style.display = 'block';
-      statusText.style.color = '#ef4444';
-      statusText.textContent = `Stem separation failed: ${status.error}`;
-      progressBar.style.backgroundColor = '#ef4444';
-      progressBar.style.width = '100%';
-    } else if (stemWasInProgress && ready) {
-      stemWasInProgress = false;
-      statusBox.style.display = 'block';
-      statusText.style.color = '#34d399';
-      statusText.textContent = `✅ Stems ready! Switch between Full, Vox, and BG above.${elapsed}`;
-      progressBar.style.backgroundColor = '#34d399';
-      progressBar.style.width = '100%';
-      setTimeout(() => {
-        if (currentStemStatus && !currentStemStatus.in_progress) {
-          statusBox.style.display = 'none';
-          progressBar.style.backgroundColor = '';
-        }
-      }, 4000);
-    }
+  // Stem progress is rendered exclusively by #stem-progress-banner (no duplicate #status-box)
+  if (busy) {
+    stemWasInProgress = true;
+  } else if (!busy && (ready || status?.error)) {
+    stemWasInProgress = false;
   }
 
   [btnFull, btnVox, btnBg].forEach(b => {
@@ -3005,9 +2980,10 @@ function updateStemProgressBanner(songId, status) {
     banner.classList.remove('is-ready');
     banner.style.display = 'block';
     const pct = Math.max(0, Math.min(100, Number(status.progress || status.pct || 0)));
+    const stage = status.stage || 'Separating vocals & background';
     const eta = status.eta ? ` · ETA ${status.eta}` : '';
-    const msg = status.message || `Separating vocals & background… ${Math.round(pct)}%${eta}`;
-    textEl.textContent = `${msg} — chords & playback remain usable.`;
+    const elapsed = status.elapsed ? ` · ${status.elapsed} elapsed` : '';
+    textEl.textContent = `${stage} — ${Math.round(pct)}%${eta}${elapsed} · chords & playback remain usable.`;
     if (barWrap) barWrap.style.display = 'block';
     if (barEl) barEl.style.width = `${Math.max(4, pct)}%`;
     if (actionsEl) actionsEl.style.display = 'none';
