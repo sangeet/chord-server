@@ -37,9 +37,26 @@ function transposeChord(chord, semitones = currentTranspose, mode = currentAccid
   }).join('/');
 }
 
+let simplifyChordsMode = localStorage.getItem('simplify_chords') === 'true';
+
+function simplifyChordName(chord) {
+  if (!chord || chord === '--') return chord;
+  return chord.split('/').map((part, idx) => {
+    if (idx > 0) return part; // preserve slash bass note (e.g. /G)
+    const m = part.match(/^([A-G][b#]?)(.*)$/);
+    if (!m) return part;
+    const root = m[1];
+    const q = m[2];
+    // Preserve minor quality, strip color extensions (7, maj7, sus2, sus4, add9, 6, dim, aug, m7b5)
+    const isMinor = q.startsWith('m') && !q.startsWith('maj');
+    return isMinor ? `${root}m` : root;
+  }).join('/');
+}
+
 function formatChordAccidental(chord, mode = currentAccidentalMode) {
   if (!chord || chord === '--') return chord;
-  return transposeChord(chord, currentTranspose, mode);
+  const out = transposeChord(chord, currentTranspose, mode);
+  return simplifyChordsMode ? simplifyChordName(out) : out;
 }
 
 function updateAccidentalModeUI() {
@@ -2347,6 +2364,21 @@ document.getElementById('btn-font-down')?.addEventListener('click', () => {
 // Hands-Free Auto Scroll
 let scrollInterval = null;
 const autoScrollBtn = document.getElementById('btn-autoscroll');
+const simplifyChordsBtn = document.getElementById('btn-simplify-chords');
+function updateSimplifyUI() {
+  if (!simplifyChordsBtn) return;
+  simplifyChordsBtn.classList.toggle('active', simplifyChordsMode);
+  simplifyChordsBtn.textContent = simplifyChordsMode ? '✨ Simple' : '✨ Simplify';
+}
+updateSimplifyUI();
+simplifyChordsBtn?.addEventListener('click', () => {
+  simplifyChordsMode = !simplifyChordsMode;
+  localStorage.setItem('simplify_chords', String(simplifyChordsMode));
+  updateSimplifyUI();
+  if (typeof renderInteractiveChart === 'function') renderInteractiveChart();
+  if (typeof updateTextOutputs === 'function') updateTextOutputs();
+  if (typeof renderSheetView === 'function' && currentSong) renderSheetView();
+});
 autoScrollBtn?.addEventListener('click', () => {
   if (scrollInterval) {
     clearInterval(scrollInterval);
