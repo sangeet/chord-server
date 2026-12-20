@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261221b">
+  <link rel="stylesheet" href="/static/style.css?v=20261221m">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -22,8 +22,9 @@
           <button class="filter-chip" data-filter="youtube" id="tab-youtube">▶ YT (<span id="yt-count">0</span>)</button>
         </div>
         <div class="sidebar-sub-chips" id="library-subfilter-tabs">
-          <button class="subfilter-chip" data-toggle="lyrics" id="subtab-lyrics" aria-pressed="false" title="Toggle: show only songs with lyrics">🎵 Lyrics (<span id="sub-lyrics-count">0</span>)</button>
-          <button class="subfilter-chip" data-toggle="stems" id="subtab-stems" aria-pressed="false" title="Toggle: show only songs with separated stems">🎚️ Stems (<span id="sub-stems-count">0</span>)</button>
+          <button class="subfilter-chip" data-toggle="lyrics" id="subtab-lyrics" aria-pressed="false" title="Toggle: show only songs with lyrics">Lyrics (<span id="sub-lyrics-count">0</span>)</button>
+          <button class="subfilter-chip" data-toggle="nolyrics" id="subtab-nolyrics" aria-pressed="false" title="Toggle: show only songs without lyrics">No Lyrics (<span id="sub-nolyrics-count">0</span>)</button>
+          <button class="subfilter-chip" data-toggle="stems" id="subtab-stems" aria-pressed="false" title="Toggle: show only songs with separated vocals">Vocals (<span id="sub-stems-count">0</span>)</button>
         </div>
       </div>
       <div class="sidebar-song-scroll" id="song-list">
@@ -106,19 +107,15 @@
                 <span id="syncedlyrics-icon">🎵</span> <span id="syncedlyrics-btn-text">Lyrics</span>
               </button>
               <div class="more-menu-wrap" id="align-menu-wrap">
-                <button class="btn-micro" id="btn-neural-align" title="Alignment status & actions">
-                  <span id="neural-align-icon">🧠</span> <span id="neural-align-btn-text">Align</span>
+                <button class="btn-micro" id="btn-neural-align" title="Lyric alignment status &amp; versions">
+                  <span id="neural-align-icon">🧠</span> <span id="neural-align-btn-text">Lyrics Align</span>
                 </button>
-                <div class="more-menu-dropdown" id="align-menu-dropdown" style="min-width: 255px;">
-                  <div id="align-status-detail" style="padding: 0.45rem 0.7rem; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem;">
+                <div class="more-menu-dropdown" id="align-menu-dropdown" style="min-width: 340px; padding: 0.45rem;">
+                  <div id="align-status-detail" style="padding: 0.4rem 0.55rem 0.55rem; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; border-bottom: 1px solid var(--border); margin-bottom: 0.35rem;">
                     Alignment status
                   </div>
-                  <button class="more-menu-item" id="btn-run-lrc-align">
-                    <span>🧠</span> <span>LRC-Anchored Align</span>
-                  </button>
-                  <button class="more-menu-item" id="btn-run-deep-align-from-pop">
-                    <span>🎯</span> <span>Deep Re-Align (Ignore LRC)</span>
-                  </button>
+                  <div id="align-versions-list" class="align-versions-list"></div>
+                  <div class="more-menu-sep" style="margin: 0.4rem 0;"></div>
                   <button class="more-menu-item" id="btn-open-shift-from-pop">
                     <span>⏱️</span> <span>Shift / Anchor Lyrics</span>
                   </button>
@@ -202,6 +199,21 @@
           <div id="status-text" style="font-weight: 600; font-size: 0.85rem; color: var(--accent);">Analyzing audio...</div>
           <div class="progress-bar-container" style="margin-top: 0.4rem;">
             <div class="progress-bar" id="progress-bar"></div>
+          </div>
+        </div>
+
+        <!-- Non-blocking Background Stem Separation Progress & Next-Step Lyrics Prompt -->
+        <div id="stem-progress-banner" class="stem-progress-banner" style="display: none;">
+          <div class="stem-banner-row">
+            <span id="stem-banner-text" class="stem-banner-text">Separating vocals &amp; background…</span>
+            <div id="stem-banner-actions" class="stem-banner-actions" style="display: none;">
+              <button type="button" class="btn-micro" id="stem-banner-fetch-btn">🎵 Fetch Online &amp; Align</button>
+              <button type="button" class="btn-micro" id="stem-banner-asr-btn">Transcribe Offline</button>
+            </div>
+            <button type="button" class="stem-banner-dismiss" id="stem-banner-dismiss" title="Dismiss" style="display: none;">✕</button>
+          </div>
+          <div class="progress-bar-container stem-banner-bar-wrap" id="stem-banner-bar-wrap">
+            <div class="progress-bar" id="stem-banner-bar"></div>
           </div>
         </div>
 
@@ -388,23 +400,31 @@ e.g.
           </div>
         </div>
 
-        <div id="search-lyric-status" style="display: none; padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 0.85rem;"></div>
-
-        <!-- Timing Offset & Snap to Playhead Toolbar (shown only for LRC lyrics) -->
-        <div id="lrc-offset-toolbar" style="display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(0,0,0,0.3); border: 1px solid var(--card-border); border-radius: 6px; padding: 0.45rem 0.75rem;">
-          <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">
-            <span>⏱️ Intro / Timing Offset:</span>
+        <!-- Optional Offline Transcription (Qwen3-ASR) -->
+        <div id="offline-asr-panel" style="display: flex; flex-direction: column; gap: 0.45rem; background: rgba(120, 80, 30, 0.08); border: 1px solid var(--card-border); border-radius: 7px; padding: 0.6rem 0.8rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+            <div style="font-size: 0.78rem; font-weight: 600; color: var(--text-main);">
+              Offline Transcribe (Optional · Qwen3-ASR)
+            </div>
+            <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
+              <select id="asr-model-select" class="path-input" style="font-size: 0.76rem; padding: 0.25rem 0.45rem; height: 30px;">
+                <option value="0.6b">Compact 0.6B (~1.6 GB · faster)</option>
+                <option value="1.7b">Accurate 1.7B (~4.1 GB · better)</option>
+              </select>
+              <button type="button" class="btn btn-secondary" id="btn-asr-separate-stems" style="font-size: 0.76rem; padding: 0.28rem 0.7rem; height: 30px; font-weight: 600; white-space: nowrap;" title="Separate vocals &amp; background first for noticeably better transcription accuracy">
+                Separate Vocals
+              </button>
+              <button type="button" class="btn btn-secondary" id="btn-asr-transcribe" style="font-size: 0.76rem; padding: 0.28rem 0.7rem; height: 30px; font-weight: 600; white-space: nowrap;">
+                Transcribe Audio
+              </button>
+            </div>
           </div>
-          <div style="display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap;">
-            <button type="button" class="btn btn-secondary" id="shift-lyrics-minus-2" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">-2s</button>
-            <button type="button" class="btn btn-secondary" id="shift-lyrics-minus-half" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">-0.5s</button>
-            <button type="button" class="btn btn-secondary" id="shift-lyrics-plus-half" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">+0.5s</button>
-            <button type="button" class="btn btn-secondary" id="shift-lyrics-plus-2" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">+2s</button>
-            <button type="button" class="btn btn-secondary" id="btn-snap-playhead" style="font-size: 0.75rem; padding: 0.25rem 0.65rem; background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; font-weight: 600;" title="Shift all timestamps so line 1 starts at the current audio playback position">
-              🎯 Snap 1st Line to Playhead
-            </button>
+          <div id="asr-model-hint" style="font-size: 0.73rem; color: var(--text-muted); line-height: 1.35;">
+            First use downloads the selected model (large download). Uses isolated vocals stem when available and auto-romanizes Hindi to readable Hinglish.
           </div>
         </div>
+
+        <div id="search-lyric-status" style="display: none; padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 0.85rem;"></div>
 
         <!-- Live Format Detection & Recommended Alignment Banner -->
         <div id="lyrics-format-banner" style="display: none; padding: 0.55rem 0.8rem; border-radius: 7px; font-size: 0.81rem; line-height: 1.4; border: 1px solid var(--card-border);"></div>
@@ -539,6 +559,18 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261221b" defer></script>
+<!-- Reusable In-App Confirm Dialog (replaces browser confirm/alert popups) -->
+<div id="app-confirm-modal" class="app-confirm-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="app-confirm-title">
+  <div class="app-confirm-card">
+    <h3 id="app-confirm-title" class="app-confirm-title">Confirm</h3>
+    <p id="app-confirm-message" class="app-confirm-message"></p>
+    <div class="app-confirm-actions">
+      <button type="button" class="btn-micro" id="app-confirm-cancel">Cancel</button>
+      <button type="button" class="btn-micro app-confirm-ok" id="app-confirm-ok">Continue</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/app.js?v=20261221m" defer></script>
 </body>
 </html>

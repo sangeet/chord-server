@@ -529,6 +529,10 @@ class ChordAnalyzer:
                                 'real_end': round(bar_end, 2)
                             })
 
+            if bar_chord_events:
+                bar_chord_events.sort(key=lambda e: (e.get('real_start', e.get('start', 0)), e.get('start', 0)))
+                active_chords = [e['chord'] for e in bar_chord_events]
+
             # If no chord change happened in this bar, leave active_chords empty (held sustained chord)
             bars.append({
                 'index': len(bars) + 1,

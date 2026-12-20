@@ -439,6 +439,8 @@ async def fetch_syncedlyrics_endpoint(song_id: str, payload: dict = Body(default
             detail=f"No lyrics found for '{query}'. Try varying the title or artist spelling."
         )
 
+    lrc_text = lyrics_transcriber.romanize_if_devanagari(lrc_text)
+
     # 3. Align LRC timestamps into musical bars (auto-triggering MMS_FA neural alignment)
     bars, full_transcript = lyrics_transcriber.align_lrc_to_bars(song_data["bars"], lrc_text)
     is_neural = False
@@ -565,6 +567,132 @@ async def get_deep_align_status(song_id: str):
         "done": bool(job.get("done", False)),
     })
 
+import time
+
+def _infer_lyric_version_key(song_data: dict) -> str:
+    cur = song_data.get("active_lyric_version")
+    if cur in ("lrc", "deep", "asr_0.6b", "asr_1.7b", "asr"):
+        return cur
+    method = str(song_data.get("lyrics_align_method") or "")
+    if "1.7b" in method:
+        return "asr_1.7b"
+    if "0.6b" in method:
+        return "asr_0.6b"
+    if "asr" in method or "qwen" in method:
+        return "asr_0.6b"
+    if "global_mms" in method or "deep" in method:
+        return "deep"
+    return "lrc"
+
+
+def _make_lyric_overlay(bars: list, full_transcript: str, lrc_lyrics: str, method: str, label: str) -> dict:
+    return {
+        "label": label,
+        "method": method,
+        "full_transcript": full_transcript or "",
+        "lrc_lyrics": lrc_lyrics or "",
+        "saved_at": int(time.time()),
+        "bars_overlay": [
+            {
+                "lyrics": b.get("lyrics", ""),
+                "word_timings": b.get("word_timings"),
+            }
+            for b in (bars or [])
+        ],
+    }
+
+
+def _persist_lyric_version(song_id: str, song_data: dict, version_key: str, bars: list, full_transcript: str, lrc_lyrics: str, method: str, label: str):
+    versions = dict(song_data.get("lyric_versions") or {})
+    # Preserve existing alignment as a switchable version if not yet snapshotted
+    existing_bars = song_data.get("bars") or []
+    has_existing_lyrics = any((b.get("lyrics") or "").strip() for b in existing_bars)
+    if has_existing_lyrics:
+        prev_key = _infer_lyric_version_key(song_data)
+        if prev_key not in versions and prev_key != version_key:
+            prev_label = {
+                "lrc": "LRC-Anchored Align",
+                "deep": "Deep Align (Ignore LRC)",
+                "asr": "Offline Transcribe + Align",
+                "asr_0.6b": "Offline Transcribe (0.6B) + Align",
+                "asr_1.7b": "Offline Transcribe (1.7B) + Align",
+            }.get(prev_key, prev_key)
+            prev_method = song_data.get("lyrics_align_method") or (
+                "lrc_mms" if prev_key == "lrc" else "global_mms"
+            )
+            versions[prev_key] = _make_lyric_overlay(
+                existing_bars,
+                song_data.get("full_transcript", ""),
+                song_data.get("lrc_lyrics", ""),
+                prev_method,
+                prev_label,
+            )
+
+    versions[version_key] = _make_lyric_overlay(bars, full_transcript, lrc_lyrics, method, label)
+    return lm.update_song_data(song_id, {
+        "bars": bars,
+        "lrc_lyrics": lrc_lyrics,
+        "full_transcript": full_transcript,
+        "lyrics_aligned": True,
+        "lyrics_neural_aligned": True,
+        "lyrics_align_method": method,
+        "lyric_versions": versions,
+        "active_lyric_version": version_key,
+    })
+
+
+@app.post("/api/songs/{song_id}/switch_lyric_version")
+async def switch_lyric_version_endpoint(song_id: str, payload: dict = Body(...)):
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found in library")
+    target = str((payload or {}).get("version", "")).strip()
+    versions = song_data.get("lyric_versions") or {}
+    if target not in versions:
+        raise HTTPException(status_code=404, detail=f"No saved '{target}' lyric alignment version for this song")
+
+    # Make sure current active version is snapshotted before switching away
+    cur_key = _infer_lyric_version_key(song_data)
+    cur_bars = song_data.get("bars") or []
+    if cur_key not in versions and any((b.get("lyrics") or "").strip() for b in cur_bars):
+        versions[cur_key] = _make_lyric_overlay(
+            cur_bars,
+            song_data.get("full_transcript", ""),
+            song_data.get("lrc_lyrics", ""),
+            song_data.get("lyrics_align_method") or ("lrc_mms" if cur_key == "lrc" else "global_mms"),
+            {"lrc": "LRC-Anchored Align", "deep": "Deep Align (Ignore LRC)", "asr": "Offline Transcribe + Align"}.get(cur_key, cur_key),
+        )
+
+    entry = versions[target]
+    overlay = entry.get("bars_overlay") or []
+    new_bars = []
+    for i, b in enumerate(cur_bars):
+        nb = dict(b)
+        if i < len(overlay):
+            nb["lyrics"] = overlay[i].get("lyrics", "")
+            wt = overlay[i].get("word_timings")
+            if wt is not None:
+                nb["word_timings"] = wt
+            else:
+                nb.pop("word_timings", None)
+        else:
+            nb["lyrics"] = ""
+            nb.pop("word_timings", None)
+        new_bars.append(nb)
+
+    updated = lm.update_song_data(song_id, {
+        "bars": new_bars,
+        "full_transcript": entry.get("full_transcript", ""),
+        "lrc_lyrics": entry.get("lrc_lyrics", song_data.get("lrc_lyrics", "")),
+        "lyrics_aligned": True,
+        "lyrics_neural_aligned": True,
+        "lyrics_align_method": entry.get("method", target),
+        "lyric_versions": versions,
+        "active_lyric_version": target,
+    })
+    return JSONResponse(updated or song_data)
+
+
 @app.post("/api/songs/{song_id}/deep_align")
 async def start_deep_align_endpoint(song_id: str, payload: dict = Body(default={})):
     """
@@ -577,6 +705,9 @@ async def start_deep_align_endpoint(song_id: str, payload: dict = Body(default={
         raise HTTPException(status_code=404, detail="Song not found in library")
 
     provided_lyrics = ((payload or {}).get("lyrics_text") or "").strip()
+    version_key = str((payload or {}).get("source") or "deep").strip().lower()
+    if version_key not in ("deep", "asr", "asr_0.6b", "asr_1.7b"):
+        version_key = "deep"
     lyrics_text = provided_lyrics or (song_data.get("lrc_lyrics") or "").strip() or (song_data.get("full_transcript") or "").strip()
     if not lyrics_text:
         raise HTTPException(status_code=400, detail="Song has no lyrics to align")
@@ -623,14 +754,26 @@ async def start_deep_align_endpoint(song_id: str, payload: dict = Body(default={
                 progress_callback=_cb,
             )
 
-            lm.update_song_data(song_id, {
-                "bars": res["bars"],
-                "lrc_lyrics": res["lrc_lyrics"],
-                "full_transcript": res["full_transcript"],
-                "lyrics_aligned": True,
-                "lyrics_neural_aligned": True,
-                "lyrics_align_method": "global_mms_vocals" if use_vocal else "global_mms",
-            })
+            method_name = (
+                ("qwen_asr_vocals" if use_vocal else "qwen_asr")
+                if version_key == "asr"
+                else ("global_mms_vocals" if use_vocal else "global_mms")
+            )
+            label_name = (
+                "Offline Transcribe + Align"
+                if version_key == "asr"
+                else "Deep Align (Ignore LRC)"
+            )
+            _persist_lyric_version(
+                song_id=song_id,
+                song_data=song_data,
+                version_key=version_key,
+                bars=res["bars"],
+                full_transcript=res["full_transcript"],
+                lrc_lyrics=res["lrc_lyrics"],
+                method=method_name,
+                label=label_name,
+            )
 
             with _deep_align_lock:
                 _deep_align_jobs[song_id].update({
@@ -697,6 +840,9 @@ async def search_lyrics_endpoint(song_id: str, payload: dict = Body(default={}))
             detail=f"No lyrics found for '{query}'. Try varying the title or artist spelling."
         )
 
+    import lyrics_transcriber
+    lrc_text = lyrics_transcriber.romanize_if_devanagari(lrc_text)
+
     preview_lines = [l.strip() for l in lrc_text.splitlines() if l.strip() and not l.startswith(('[ar:', '[ti:', '[al:', '[by:', '[length:'))]
     return JSONResponse({
         "query": query,
@@ -705,6 +851,126 @@ async def search_lyrics_endpoint(song_id: str, payload: dict = Body(default={}))
         "total_lines": len(preview_lines),
         "source": "syncedlyrics_api"
     })
+
+@app.get("/api/asr/models")
+async def list_asr_models_endpoint():
+    import asr_transcriber
+    return JSONResponse({"models": asr_transcriber.list_models_status()})
+
+
+@app.post("/api/songs/{song_id}/transcribe_lyrics")
+async def transcribe_lyrics_endpoint(song_id: str, payload: dict = Body(default={})):
+    """Start background Qwen3-ASR transcription -> auto Deep Align -> cache as asr_0.6b / asr_1.7b."""
+    import asr_transcriber
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found")
+    model_key = str(payload.get("model", "0.6b")).lower()
+    language = str(payload.get("language", "auto"))
+    auto_align = bool(payload.get("auto_align", True))
+    if model_key not in asr_transcriber.ASR_MODELS:
+        raise HTTPException(status_code=400, detail=f"Unknown model '{model_key}'")
+
+    existing = asr_transcriber.get_job_status(song_id)
+    if existing.get("status") == "running":
+        return JSONResponse(existing)
+
+    # Start transcription job
+    status = asr_transcriber.start_transcribe(song_id, model_key=model_key, language=language)
+
+    if auto_align:
+        def _watch_and_align():
+            import lyrics_transcriber
+            # Poll until transcription completes
+            while True:
+                time.sleep(1.5)
+                st = asr_transcriber.get_job_status(song_id)
+                if st.get("status") == "error":
+                    return
+                if st.get("status") in ("done_transcribe", "done") and st.get("text"):
+                    transcript = st["text"]
+                    break
+            # Immediately chain Deep Align in the background
+            version_key = f"asr_{model_key}"
+            label_name = f"Offline Transcribe ({model_key.upper()}) + Align"
+            try:
+                asr_transcriber._set_job(
+                    song_id,
+                    status="running",
+                    phase="aligning",
+                    pct=76,
+                    model_key=model_key,
+                    text=transcript,
+                    message=f"Aligning {model_key.upper()} transcript to chords…",
+                )
+                fresh_song = lm.get_cached_song(song_id) or song_data
+                stem_paths = stem_separator.get_stem_paths(song_id)
+                use_vocal = os.path.isfile(stem_paths["vocals"]) and os.path.getsize(stem_paths["vocals"]) > 0
+                audio_path = stem_paths["vocals"] if use_vocal else lm.get_streamable_audio_path(song_id)[0]
+                if not audio_path or not os.path.exists(audio_path):
+                    raise FileNotFoundError("Audio file not found for alignment")
+
+                def _cb(info):
+                    raw_pct = int(info.get("pct", 10))
+                    mapped = 76 + int(raw_pct * 0.22)
+                    asr_transcriber._set_job(
+                        song_id,
+                        status="running",
+                        phase="aligning",
+                        pct=min(98, mapped),
+                        model_key=model_key,
+                        message=f"Aligning {model_key.upper()} transcript · {info.get('message', '')}",
+                    )
+
+                res = lyrics_transcriber.deep_align_lyrics_to_bars(
+                    audio_path=audio_path,
+                    bars=fresh_song.get("bars") or [],
+                    lyrics_text=transcript,
+                    is_vocal_stem=use_vocal,
+                    progress_callback=_cb,
+                )
+                method_name = f"qwen_asr_{model_key}_vocals" if use_vocal else f"qwen_asr_{model_key}"
+                _persist_lyric_version(
+                    song_id=song_id,
+                    song_data=fresh_song,
+                    version_key=version_key,
+                    bars=res["bars"],
+                    full_transcript=res["full_transcript"] or transcript,
+                    lrc_lyrics=res.get("lrc_lyrics", ""),
+                    method=method_name,
+                    label=label_name,
+                )
+                asr_transcriber._set_job(
+                    song_id,
+                    status="done",
+                    phase="done",
+                    pct=100,
+                    model_key=model_key,
+                    version_key=version_key,
+                    text=transcript,
+                    message=f"{label_name} complete ({res['words_count']} words aligned)!",
+                )
+            except Exception as exc:
+                print(f"❌ Auto-align after ASR failed for {song_id}: {exc}")
+                asr_transcriber._set_job(
+                    song_id,
+                    status="error",
+                    phase="error",
+                    model_key=model_key,
+                    text=transcript,
+                    error=f"Transcription succeeded, but alignment failed: {exc}",
+                )
+
+        threading.Thread(target=_watch_and_align, daemon=True, name=f"asr-align-{song_id}").start()
+
+    return JSONResponse(status)
+
+
+@app.get("/api/songs/{song_id}/transcribe_lyrics/status")
+async def transcribe_lyrics_status_endpoint(song_id: str):
+    import asr_transcriber
+    return JSONResponse(asr_transcriber.get_job_status(song_id))
+
 
 @app.post("/api/songs/{song_id}/apply_lyrics")
 async def apply_lyrics_endpoint(song_id: str, payload: dict = Body(...)):
@@ -724,6 +990,7 @@ async def apply_lyrics_endpoint(song_id: str, payload: dict = Body(...)):
         raise HTTPException(status_code=400, detail="Lyrics text cannot be empty")
 
     import lyrics_transcriber
+    lyrics_text = lyrics_transcriber.romanize_if_devanagari(lyrics_text)
     audio_path, _ = lm.get_streamable_audio_path(song_id)
 
     has_timestamps = "[" in lyrics_text and "]" in lyrics_text
@@ -875,6 +1142,10 @@ async def import_youtube_endpoint(payload: dict = Body(...)):
             ext=".opus"
         )
         saved_data["is_cached"] = False
+        try:
+            stem_separator.enqueue_batch([song_id])
+        except Exception as _stem_err:
+            print(f"Auto stem separation queue warning for {song_id}: {_stem_err}")
         print(f"✅ Saved YouTube song to library: {clean_title} (ID: {song_id})")
         return JSONResponse(saved_data)
 
@@ -921,12 +1192,16 @@ async def neural_align_endpoint(song_id: str, stream: bool = False):
                         lyrics_text=lrc_text,
                         progress_callback=sync_callback
                     )
-                    updated = lm.update_song_data(song_id, {
-                        "bars": res["bars"],
-                        "full_transcript": res["full_transcript"] or song_data.get("full_transcript", ""),
-                        "lyrics_aligned": True,
-                        "lyrics_neural_aligned": True
-                    })
+                    updated = _persist_lyric_version(
+                        song_id=song_id,
+                        song_data=song_data,
+                        version_key="lrc",
+                        bars=res["bars"],
+                        full_transcript=res["full_transcript"] or song_data.get("full_transcript", ""),
+                        lrc_lyrics=song_data.get("lrc_lyrics", ""),
+                        method="lrc_mms",
+                        label="LRC-Anchored Align",
+                    )
                     loop.call_soon_threadsafe(queue.put_nowait, {"phase": "done", "song": updated or song_data})
                 except Exception as e:
                     import traceback
@@ -951,12 +1226,16 @@ async def neural_align_endpoint(song_id: str, stream: bool = False):
             bars=song_data["bars"],
             lyrics_text=lrc_text
         )
-        updated = lm.update_song_data(song_id, {
-            "bars": res["bars"],
-            "full_transcript": res["full_transcript"] or song_data.get("full_transcript", ""),
-            "lyrics_aligned": True,
-            "lyrics_neural_aligned": True
-        })
+        updated = _persist_lyric_version(
+            song_id=song_id,
+            song_data=song_data,
+            version_key="lrc",
+            bars=res["bars"],
+            full_transcript=res["full_transcript"] or song_data.get("full_transcript", ""),
+            lrc_lyrics=song_data.get("lrc_lyrics", ""),
+            method="lrc_mms",
+            label="LRC-Anchored Align",
+        )
         return JSONResponse(updated or song_data)
     except Exception as e:
         import traceback
@@ -1100,6 +1379,10 @@ async def analyze_file_endpoint(
             ext=ext
         )
         saved_data["is_cached"] = False
+        try:
+            stem_separator.enqueue_batch([song_id])
+        except Exception as _stem_err:
+            print(f"Auto stem separation queue warning for {song_id}: {_stem_err}")
         print(f"✅ Saved song {orig_filename} to library (Song ID: {song_id})")
         return JSONResponse(saved_data)
     except Exception as e:
@@ -1146,6 +1429,10 @@ async def analyze_path_endpoint(payload: dict = Body(...)):
             is_instrumental=payload.get("is_instrumental", False)
         )
         saved_data["is_cached"] = False
+        try:
+            stem_separator.enqueue_batch([song_id])
+        except Exception as _stem_err:
+            print(f"Auto stem separation queue warning for {song_id}: {_stem_err}")
         return JSONResponse(saved_data)
     except Exception as e:
         import traceback
