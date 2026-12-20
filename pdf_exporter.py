@@ -72,18 +72,53 @@ def _safe_ascii(text: str) -> str:
     )
 
 
-def _group_bars_into_rows(bars: List[Dict]) -> List[Dict]:
+def _detect_section_break_times(song_data: Dict) -> List[float]:
+    """
+    Detect chorus/verse transition timestamps using repeated LRC lines (pure formatting,
+    zero ML): marks both the start of a repeated chorus block AND the start of the
+    first non-repeated line immediately after it.
+    """
+    lrc = song_data.get('lrc_lyrics') or ''
+    ts_re = re.compile(r'^\[(\d+):(\d+(?:\.\d+)?)\](.*)$')
+    entries = []
+    for ln in lrc.splitlines():
+        m = ts_re.match(ln.strip())
+        if not m:
+            continue
+        t = int(m.group(1)) * 60.0 + float(m.group(2))
+        txt = m.group(3).strip()
+        if not txt or txt.startswith(('ar:', 'ti:', 'al:', 'by:', 'length:')):
+            continue
+        norm = re.sub(r'[^a-z0-9\s]+', '', txt.lower()).strip()
+        if len(norm.split()) >= 3:
+            entries.append((t, norm))
+    if len(entries) < 6:
+        return []
+    freq: Dict[str, int] = {}
+    for _, norm in entries:
+        freq[norm] = freq.get(norm, 0) + 1
+    is_rep = [freq[n] >= 2 for _, n in entries]
+    breaks: List[float] = []
+    for i in range(1, len(entries)):
+        if is_rep[i] != is_rep[i - 1]:
+            breaks.append(entries[i][0])
+    return breaks
+
+
+def _group_bars_into_rows(bars: List[Dict], section_breaks: List[float] = None) -> List[Dict]:
     """
     Build clean Sheet-view-style rows:
       - Consecutive chord-only bars are packed together (skipping empty gap bars)
         and rendered as tidy horizontal lines of up to 4 chords each.
-      - Lyric bars stay 1 row per bar (matching Sheet view) unless there is a
-        trailing gap, with subtle section spacing on gaps >= 2.5s.
+      - Lyric bars stay 1 row per bar (matching Sheet view) with extra paragraph
+        spacing on musical gaps >= 2.5s OR detected chorus/verse transitions.
     """
     rows: List[Dict] = []
     chord_buf: List[Dict] = []
     prev_end = None
     prev_type = None
+    used_breaks = set()
+    breaks = section_breaks or []
 
     def flush_chords():
         nonlocal chord_buf, prev_type
@@ -103,10 +138,17 @@ def _group_bars_into_rows(bars: List[Dict]) -> List[Dict]:
         end = float(b.get('end') or start)
         has_gap = prev_end is not None and (start - prev_end) >= 2.5
 
+        is_section_break = False
+        for bi, bt in enumerate(breaks):
+            if bi not in used_breaks and (start - 1.5) <= bt <= (end + 0.5):
+                used_breaks.add(bi)
+                is_section_break = True
+                break
+
         if not has_lyrics:
             chord_buf.append(b)
         else:
-            gap_before = has_gap or (prev_type == 'chords')
+            gap_before = has_gap or is_section_break or (prev_type == 'chords')
             flush_chords()
             rows.append({'type': 'lyric', 'bars': [b], 'gap': gap_before})
             prev_type = 'lyrics'
@@ -185,11 +227,12 @@ def build_chord_sheet_pdf(
     c.line(margin_x, y, page_w - margin_x, y)
     y -= 14
 
-    rows = _group_bars_into_rows(song_data.get('bars') or [])
+    section_breaks = _detect_section_break_times(song_data)
+    rows = _group_bars_into_rows(song_data.get('bars') or [], section_breaks=section_breaks)
 
     for row in rows:
         if row['gap']:
-            y -= 6
+            y -= 10
 
         if row['type'] == 'chords':
             tokens = [

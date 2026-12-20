@@ -1364,6 +1364,32 @@ function updateTextOutputs() {
   const renderedRows = [];
   let prevPhrase = null;
 
+  // Detect chorus/verse transitions from repeated LRC lines (pure formatting)
+  const sectionBreakTimes = (() => {
+    const lrc = currentSong.lrc_lyrics || '';
+    const tsRe = /^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/;
+    const entries = [];
+    lrc.split('\n').forEach(ln => {
+      const m = ln.trim().match(tsRe);
+      if (!m) return;
+      const t = parseInt(m[1], 10) * 60 + parseFloat(m[2]);
+      const txt = (m[3] || '').trim();
+      if (!txt || /^(ar|ti|al|by|length):/i.test(txt)) return;
+      const norm = txt.toLowerCase().replace(/[^a-z0-9\s]+/g, '').trim();
+      if (norm.split(/\s+/).length >= 3) entries.push([t, norm]);
+    });
+    if (entries.length < 6) return [];
+    const freq = {};
+    entries.forEach(([, n]) => { freq[n] = (freq[n] || 0) + 1; });
+    const isRep = entries.map(([, n]) => freq[n] >= 2);
+    const out = [];
+    for (let i = 1; i < entries.length; i++) {
+      if (isRep[i] !== isRep[i - 1]) out.push(entries[i][0]);
+    }
+    return out;
+  })();
+  const usedSectionBreaks = new Set();
+
   function getBarChordPillsHtml(b) {
     const chords = b.chords || [];
     if (!chords.length) return '&nbsp;';
@@ -1396,7 +1422,17 @@ function updateTextOutputs() {
 
       const isTypeChange = (prevHasLyrics !== hasLyrics);
       const isGap = (currBarIdx - prevBarIdx > 1) || (currStart - prevEnd >= 2.5);
-      if (isTypeChange || isGap) {
+      const currEnd = pBars[pBars.length - 1].end || currStart;
+      let isSectionBreak = false;
+      for (let bi = 0; bi < sectionBreakTimes.length; bi++) {
+        const bt = sectionBreakTimes[bi];
+        if (!usedSectionBreaks.has(bi) && bt >= currStart - 1.5 && bt <= currEnd + 0.5) {
+          usedSectionBreaks.add(bi);
+          isSectionBreak = true;
+          break;
+        }
+      }
+      if (isTypeChange || isGap || isSectionBreak) {
         ugText += '\n';
         renderedRows.push('<div class="rendered-phrase-gap"></div>');
       }
