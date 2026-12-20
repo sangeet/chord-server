@@ -24,6 +24,16 @@ Everything runs locally on **CPU** (Linux & macOS).
 
 ---
 
+## How It Works
+
+1. **Add a song** — Upload an audio file from your computer or paste a YouTube link.
+2. **Play with chords right away** — The app saves the track and figures out its chords and key, so it's ready to listen and play along with immediately.
+3. **Lyrics & vocal separation** — Any available lyrics are grabbed automatically during import, while the song is quietly split into separate vocals and background music in the background (so you don't have to wait).
+4. **Add or refine lyrics** — If a song didn't have lyrics yet (or had the wrong ones), fetch them online, paste your own text, or let the app transcribe them offline straight from the isolated vocals.
+5. **Align & compare** — Choose between different alignment styles (or drag any word directly onto the chord where it's sung) until the timing feels right, and switch between saved versions anytime to compare.
+
+---
+
 ## Required System Dependency: `ffmpeg`
 
 **`ffmpeg` is required** for audio decoding, Opus transcoding, YouTube imports, and stem separation. Install it **before** running the app:
