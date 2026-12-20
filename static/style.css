@@ -2378,3 +2378,31 @@
       background: currentColor;
       display: inline-block;
     }
+
+    .volume-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      margin-left: 0.45rem;
+      flex-shrink: 0;
+    }
+
+    .volume-icon {
+      font-size: 0.8rem;
+      line-height: 1;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .clean-audio-volume {
+      width: 68px;
+      height: 4px;
+      cursor: pointer;
+      accent-color: #b46515;
+    }
+
+    @media (max-width: 640px) {
+      .clean-audio-volume {
+        width: 56px;
+      }
+    }

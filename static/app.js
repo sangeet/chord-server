@@ -23,7 +23,10 @@ let remoteState = {
   duration: 0,
   stemMode: 'full',
   muted: false,
+  volume: 1,
 };
+let globalVolume = Math.max(0, Math.min(1, parseFloat(localStorage.getItem('chord_volume') ?? '1')));
+if (Number.isNaN(globalVolume)) globalVolume = 1;
 
 // Theme initialization
 const savedTheme = localStorage.getItem('app_theme');
@@ -3915,6 +3918,7 @@ function broadcastRemoteState() {
     duration: currentSong?.duration || nativeAudio.duration || 0,
     stemMode: currentStemMode || 'full',
     muted: Boolean(globalMuted),
+    volume: globalVolume,
   };
   try {
     remoteWs.send(JSON.stringify(payload));
@@ -3989,6 +3993,14 @@ async function handleSpeakerCommand(msg) {
     globalMuted = Boolean(msg.muted);
     updateMuteUI();
     broadcastRemoteState();
+  } else if (action === 'volume') {
+    const v = Math.max(0, Math.min(1, Number(msg.volume)));
+    if (!Number.isNaN(v)) {
+      globalVolume = v;
+      localStorage.setItem('chord_volume', String(v));
+      applyVolumeUI();
+    }
+    broadcastRemoteState();
   }
 }
 
@@ -4001,10 +4013,15 @@ function applyIncomingRemoteState(msg) {
     duration: Number(msg.duration || 0),
     stemMode: msg.stemMode || 'full',
     muted: Boolean(msg.muted),
+    volume: (msg.volume !== undefined && !Number.isNaN(Number(msg.volume))) ? Math.max(0, Math.min(1, Number(msg.volume))) : globalVolume,
   };
   if (typeof globalMuted !== 'undefined' && globalMuted !== remoteState.muted) {
     globalMuted = remoteState.muted;
     updateMuteUI();
+  }
+  if (Math.abs(globalVolume - remoteState.volume) > 0.005) {
+    globalVolume = remoteState.volume;
+    applyVolumeUI(true);
   }
   if (remoteState.song_id && (!currentSong || currentSong.song_id !== remoteState.song_id)) {
     ensureSongLoadedById(remoteState.song_id, true);
@@ -4127,3 +4144,52 @@ updateRemoteUI();
 if (remoteRole !== 'off') {
   connectRemoteWs();
 }
+
+// ==========================================
+// App Volume Control (applies to master + hidden stems, syncs over Remote)
+// ==========================================
+const volumeSlider = document.getElementById('volume-slider');
+const volumeIcon = document.getElementById('volume-icon');
+let _remoteVolTimer = null;
+
+function applyVolumeUI(skipAudioSet = false) {
+  if (volumeSlider) volumeSlider.value = String(Math.round(globalVolume * 100));
+  if (volumeIcon) {
+    volumeIcon.textContent = (globalMuted || globalVolume === 0) ? '🔇' : (globalVolume < 0.4 ? '🔉' : '🔊');
+  }
+  if (!skipAudioSet) {
+    if (nativeAudio) nativeAudio.volume = globalVolume;
+    if (stemVoxAudio) stemVoxAudio.volume = globalVolume;
+    if (stemBgAudio) stemBgAudio.volume = globalVolume;
+  }
+}
+
+volumeSlider?.addEventListener('input', (e) => {
+  const v = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+  globalVolume = v;
+  if (remoteRole === 'remote') {
+    applyVolumeUI(true);
+    remoteState.volume = v;
+    if (_remoteVolTimer) clearTimeout(_remoteVolTimer);
+    _remoteVolTimer = setTimeout(() => {
+      sendRemoteCommand({ action: 'volume', volume: v });
+    }, 30);
+  } else {
+    localStorage.setItem('chord_volume', String(v));
+    applyVolumeUI(false);
+    if (remoteRole === 'speaker') broadcastRemoteState();
+  }
+});
+
+volumeIcon?.addEventListener('click', () => {
+  globalMuted = !globalMuted;
+  updateMuteUI();
+  applyVolumeUI(remoteRole === 'remote');
+  if (remoteRole === 'remote') {
+    sendRemoteCommand({ action: 'muted', muted: globalMuted });
+  } else if (remoteRole === 'speaker') {
+    broadcastRemoteState();
+  }
+});
+
+applyVolumeUI(false);

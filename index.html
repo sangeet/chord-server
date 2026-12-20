@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261220z">
+  <link rel="stylesheet" href="/static/style.css?v=20261221a">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -74,6 +74,10 @@
               <button class="btn-micro active" id="stem-btn-full" data-stem="full" style="padding: 2px 7px; font-size: 0.74rem;" title="Full Mix">Full</button>
               <button class="btn-micro" id="stem-btn-vocals" data-stem="vocals" style="padding: 2px 7px; font-size: 0.74rem;" disabled title="Vocals only (separate stems first)">Vox</button>
               <button class="btn-micro" id="stem-btn-instrumental" data-stem="instrumental" style="padding: 2px 7px; font-size: 0.74rem;" disabled title="Background / Instrumental only (separate stems first)">BG</button>
+            </div>
+            <div class="volume-wrap" title="App Volume (synced to PC Speaker in Remote mode)">
+              <span class="volume-icon" id="volume-icon">🔊</span>
+              <input type="range" class="clean-audio-volume" id="volume-slider" min="0" max="100" value="100" step="1" aria-label="Volume">
             </div>
             <button class="remote-status-pill" id="remote-status-pill" style="display:none;" title="Click to disconnect remote audio mode"></button>
           </div>
@@ -535,6 +539,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261220z" defer></script>
+<script src="/static/app.js?v=20261221a" defer></script>
 </body>
 </html>
