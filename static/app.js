@@ -5,8 +5,9 @@ let currentAccidentalMode = localStorage.getItem('accidental_mode') || 'flat';
 let currentTranspose = 0;
 let baseFontSize = 1.05;
 let currentActiveView = 'interactive'; // 'interactive' (Canvas) is the default Editor!
-let currentFilter = 'favorites';
-let currentSubFilter = 'all';
+let currentFilter = 'all';
+let filterOnlyLyrics = false;
+let filterOnlyStems = false;
 
 // Theme initialization
 const savedTheme = localStorage.getItem('app_theme');
@@ -369,38 +370,30 @@ function updateFilterCounts() {
   const favs = librarySongs.filter(s => s.is_favorite).length;
   const all = librarySongs.length;
   const yt = librarySongs.filter(s => s.is_youtube).length;
-  const stems = librarySongs.filter(s => s.has_stems).length;
 
   const favCountEl = document.getElementById('fav-count');
   const allCountEl = document.getElementById('all-count');
   const ytCountEl = document.getElementById('yt-count');
-  const stemsCountEl = document.getElementById('stems-count');
 
   if (favCountEl) favCountEl.textContent = favs;
   if (allCountEl) allCountEl.textContent = all;
   if (ytCountEl) ytCountEl.textContent = yt;
-  if (stemsCountEl) stemsCountEl.textContent = stems;
 
-  // Sub-counts within the current Level 1 main group
+  // Second-order toggle counts within the current Level 1 main group
   let groupSongs = librarySongs;
   if (currentFilter === 'favorites') {
     groupSongs = librarySongs.filter(s => s.is_favorite);
-  } else if (currentFilter === 'stems') {
-    groupSongs = librarySongs.filter(s => s.has_stems);
   } else if (currentFilter === 'youtube') {
     groupSongs = librarySongs.filter(s => s.is_youtube);
   }
 
-  const subAll = groupSongs.length;
   const subLyrics = groupSongs.filter(s => s.has_lyrics).length;
-  const subNoLyrics = subAll - subLyrics;
+  const subStems = groupSongs.filter(s => s.has_stems).length;
 
-  const elSubAll = document.getElementById('sub-all-count');
-  if (elSubAll) elSubAll.textContent = subAll;
   const elSubLrc = document.getElementById('sub-lyrics-count');
   if (elSubLrc) elSubLrc.textContent = subLyrics;
-  const elSubNoLrc = document.getElementById('sub-nonlyrics-count');
-  if (elSubNoLrc) elSubNoLrc.textContent = subNoLyrics;
+  const elSubStems = document.getElementById('sub-stems-count');
+  if (elSubStems) elSubStems.textContent = subStems;
 }
 
 // Level 1: Primary filter chips click listener
@@ -414,14 +407,18 @@ document.querySelectorAll('#library-filter-tabs .filter-chip').forEach(tab => {
   });
 });
 
-// Level 2: Sub-selector filter chips click listener
-document.querySelectorAll('#library-subfilter-tabs .subfilter-chip').forEach(subtab => {
-  subtab.addEventListener('click', () => {
-    document.querySelectorAll('#library-subfilter-tabs .subfilter-chip').forEach(t => t.classList.remove('active'));
-    subtab.classList.add('active');
-    currentSubFilter = subtab.dataset.subfilter;
-    applyLibraryFilters();
-  });
+// Level 2: Independent toggle chips (Lyrics, Stems — both off by default)
+document.getElementById('subtab-lyrics')?.addEventListener('click', (e) => {
+  filterOnlyLyrics = !filterOnlyLyrics;
+  e.currentTarget.classList.toggle('active', filterOnlyLyrics);
+  e.currentTarget.setAttribute('aria-pressed', String(filterOnlyLyrics));
+  applyLibraryFilters();
+});
+document.getElementById('subtab-stems')?.addEventListener('click', (e) => {
+  filterOnlyStems = !filterOnlyStems;
+  e.currentTarget.classList.toggle('active', filterOnlyStems);
+  e.currentTarget.setAttribute('aria-pressed', String(filterOnlyStems));
+  applyLibraryFilters();
 });
 
 // Load Song Library from API
@@ -471,17 +468,16 @@ function applyLibraryFilters() {
   // Level 1: Main Group
   if (currentFilter === 'favorites') {
     filtered = filtered.filter(s => s.is_favorite);
-  } else if (currentFilter === 'stems') {
-    filtered = filtered.filter(s => s.has_stems);
   } else if (currentFilter === 'youtube') {
     filtered = filtered.filter(s => s.is_youtube);
   }
 
-  // Level 2: Sub-selector layer
-  if (currentSubFilter === 'lyrics') {
+  // Level 2: Independent toggle filters (ANDed together when enabled)
+  if (filterOnlyLyrics) {
     filtered = filtered.filter(s => s.has_lyrics);
-  } else if (currentSubFilter === 'nonlyrics') {
-    filtered = filtered.filter(s => !s.has_lyrics);
+  }
+  if (filterOnlyStems) {
+    filtered = filtered.filter(s => s.has_stems);
   }
 
   // Text search on Title, Artist, Album, Filename
@@ -506,13 +502,6 @@ function renderSongList(songs) {
           <div style="font-size: 1.6rem; margin-bottom: 0.5rem;">⭐</div>
           No favorite songs matching filter.<br>
           Click <b>☆</b> on any song or switch to <b>All</b> to pick songs!
-        </div>`;
-    } else if (currentFilter === 'stems') {
-      songListEl.innerHTML = `
-        <div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 2.5rem 1rem; line-height: 1.5;">
-          <div style="font-size: 1.6rem; margin-bottom: 0.5rem;">🎚️</div>
-          No songs with separated stems match this filter.<br>
-          Open <b>⋮ → Batch Stem Manager</b> to separate songs!
         </div>`;
     } else if (currentFilter === 'youtube') {
       songListEl.innerHTML = `

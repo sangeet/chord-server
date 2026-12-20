@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=20261220b">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -17,15 +17,13 @@
         </div>
         <input type="text" class="sidebar-search" id="search-library" placeholder="🔍 Search Title or Artist...">
         <div class="sidebar-chips" id="library-filter-tabs">
-          <button class="filter-chip active" data-filter="favorites" id="tab-favorites">⭐ Fav (<span id="fav-count">0</span>)</button>
-          <button class="filter-chip" data-filter="stems" id="tab-stems">🎚️ Stems (<span id="stems-count">0</span>)</button>
-          <button class="filter-chip" data-filter="all" id="tab-all">All (<span id="all-count">0</span>)</button>
+          <button class="filter-chip active" data-filter="all" id="tab-all">All (<span id="all-count">0</span>)</button>
+          <button class="filter-chip" data-filter="favorites" id="tab-favorites">⭐ Fav (<span id="fav-count">0</span>)</button>
           <button class="filter-chip" data-filter="youtube" id="tab-youtube">▶ YT (<span id="yt-count">0</span>)</button>
         </div>
         <div class="sidebar-sub-chips" id="library-subfilter-tabs">
-          <button class="subfilter-chip active" data-subfilter="all" id="subtab-all">All (<span id="sub-all-count">0</span>)</button>
-          <button class="subfilter-chip" data-subfilter="lyrics" id="subtab-lyrics">🎵 Lyrics (<span id="sub-lyrics-count">0</span>)</button>
-          <button class="subfilter-chip" data-subfilter="nonlyrics" id="subtab-nonlyrics">No Lyrics (<span id="sub-nonlyrics-count">0</span>)</button>
+          <button class="subfilter-chip" data-toggle="lyrics" id="subtab-lyrics" aria-pressed="false" title="Toggle: show only songs with lyrics">🎵 Lyrics (<span id="sub-lyrics-count">0</span>)</button>
+          <button class="subfilter-chip" data-toggle="stems" id="subtab-stems" aria-pressed="false" title="Toggle: show only songs with separated stems">🎚️ Stems (<span id="sub-stems-count">0</span>)</button>
         </div>
       </div>
       <div class="sidebar-song-scroll" id="song-list">
@@ -529,6 +527,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js" defer></script>
+<script src="/static/app.js?v=20261220b" defer></script>
 </body>
 </html>
