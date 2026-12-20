@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261220r">
+  <link rel="stylesheet" href="/static/style.css?v=20261220s">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -128,13 +128,13 @@
               <button class="btn-micro" id="btn-transpose-down" title="Transpose Down 1 Semitone">♭ -1</button>
               <span class="btn-micro" id="transpose-label" style="cursor: default; font-family: var(--font-mono); font-weight: 700;">Key: --</span>
               <button class="btn-micro" id="btn-transpose-up" title="Transpose Up 1 Semitone">♯ +1</button>
-              <button class="btn-micro" id="btn-transpose-reset" title="Reset Transposition" style="font-size: 0.72rem;">Reset</button>
               <button class="btn-micro" id="btn-font-down" title="Decrease Font Size">A-</button>
               <button class="btn-micro" id="btn-font-up" title="Increase Font Size">A+</button>
-              <button class="btn-micro" id="btn-autoscroll" title="Hands-free auto-scroll">📜 Scroll</button>
+              <button class="btn-micro" id="btn-mute-playback" title="Mute audio while playback & auto-scroll continue">🔊 Mute</button>
               <button class="btn-micro" id="btn-simplify-chords" title="Simplify chords (strip 7ths, sus2/sus4, maj7, dim, 6; keep minor & slash bass)">✦ Simplify</button>
               <button class="btn-micro" id="btn-copy-header" title="Copy Current View Text">📋 Copy</button>
-              <button class="btn-micro" id="btn-print" title="Print Sheet Music">🖨️</button>
+              <button class="btn-micro" id="btn-print" title="Print Clean Chord Sheet">🖨️</button>
+              <button class="btn-micro" id="btn-download-pdf" title="Save Chord Sheet as PDF">⬇️ PDF</button>
             </div>
 
             <!-- ⋮ Overflow Menu (less-frequent one-time actions) -->
@@ -528,6 +528,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261220r" defer></script>
+<script src="/static/app.js?v=20261220s" defer></script>
 </body>
 </html>

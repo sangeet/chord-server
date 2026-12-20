@@ -366,6 +366,128 @@
       box-shadow: 0 4px 16px rgba(180, 101, 21, 0.55), 0 0 0 3px rgba(217, 138, 43, 0.35) !important;
     }
 
+    /* Dynamic Sheet font scaling controlled by A- / A+ */
+    .sheet-preview-rendered {
+      --sheet-lyric-size: 1.02rem;
+      --sheet-chord-size: 0.88rem;
+    }
+    .sheet-preview-rendered .rendered-lyric-slot,
+    .sheet-preview-rendered .lyric-slot {
+      font-size: var(--sheet-lyric-size) !important;
+    }
+    .sheet-preview-rendered .rendered-chord-slot,
+    .sheet-preview-rendered .chord-slot,
+    .sheet-preview-rendered .sheet-chord-pill {
+      font-size: var(--sheet-chord-size) !important;
+    }
+
+    /* Clean, condensed chord-sheet-only print & Save-as-PDF layout */
+    @page {
+      margin: 12mm;
+    }
+    @media print {
+      html, body, body.light-theme {
+        background: #ffffff !important;
+        color: #111111 !important;
+        color-scheme: light !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+      .chart-sidebar,
+      .sidebar-backdrop,
+      .top-toolbar,
+      .floating-fab-stack,
+      #status-box,
+      .shift-modal-backdrop,
+      #lyrics-align-modal,
+      #edit-metadata-modal,
+      #lyrics-search-modal,
+      #view-interactive,
+      #view-ug-text,
+      #view-chordpro {
+        display: none !important;
+      }
+      .app-shell,
+      .main-content,
+      .sheet-wrapper,
+      #player-section,
+      #view-sheet {
+        display: block !important;
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        border: none !important;
+        box-shadow: none !important;
+        overflow: visible !important;
+      }
+      .sheet-preview-rendered {
+        display: block !important;
+        background: #ffffff !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        color: #111111 !important;
+      }
+      .sheet-preview-rendered h1,
+      .sheet-preview-rendered h2,
+      .sheet-preview-rendered h3 {
+        color: #000000 !important;
+        margin: 0 0 0.15rem 0 !important;
+      }
+      .rendered-phrase-line,
+      .rendered-phrase-line.playing {
+        background: transparent !important;
+        border-left: none !important;
+        padding: 0 !important;
+        margin-bottom: 0.22rem !important;
+        row-gap: 0.1rem !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .rendered-chord-only-line {
+        margin: 0.12rem 0 0.16rem !important;
+      }
+      .rendered-phrase-gap {
+        height: 0.45rem !important;
+      }
+      /* Strip bordered chord pill boxes in print — crisp bold chord text saves space */
+      .sheet-chord-pill,
+      .sheet-chord-pill.active-chord {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        color: #000000 !important;
+        font-weight: 800 !important;
+        padding: 0 !important;
+        margin-right: 0.45rem !important;
+        line-height: 1.05 !important;
+      }
+      .rendered-lyric-slot,
+      .lyric-slot,
+      .rendered-chord-word.active-playing .rendered-lyric-slot {
+        color: #111111 !important;
+        text-shadow: none !important;
+        line-height: 1.15 !important;
+      }
+      .rendered-chord-slot,
+      .chord-slot {
+        color: #000000 !important;
+        font-weight: 800 !important;
+        min-height: 0.85rem !important;
+        line-height: 1.0 !important;
+      }
+      .badge-mini {
+        background: transparent !important;
+        border: 1px solid #999999 !important;
+        color: #222222 !important;
+      }
+      .rendered-phrase-line + .rendered-phrase-line {
+        break-inside: avoid;
+      }
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {

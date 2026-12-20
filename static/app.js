@@ -2335,18 +2335,39 @@ document.getElementById('btn-transpose-reset')?.addEventListener('click', () => 
   updateTransposeUI();
 });
 
-// Font Sizing Controls
+// Font Sizing Controls (actually scales Sheet lyrics & chord pills smoothly via CSS vars)
+let sheetLyricRem = parseFloat(localStorage.getItem('sheet_lyric_rem')) || 1.02;
+function applySheetFontSize() {
+  sheetLyricRem = Math.max(0.7, Math.min(1.65, Number(sheetLyricRem.toFixed(2))));
+  const chordRem = Math.max(0.62, Number((sheetLyricRem * 0.86).toFixed(2)));
+  document.querySelectorAll('.sheet-preview-rendered').forEach(el => {
+    el.style.setProperty('--sheet-lyric-size', `${sheetLyricRem}rem`);
+    el.style.setProperty('--sheet-chord-size', `${chordRem}rem`);
+  });
+  localStorage.setItem('sheet_lyric_rem', String(sheetLyricRem));
+}
 document.getElementById('btn-font-up')?.addEventListener('click', () => {
-  baseFontSize += 0.08;
-  const ps = document.getElementById('player-section');
-  if (ps) ps.style.fontSize = baseFontSize + 'rem';
+  sheetLyricRem += 0.1;
+  applySheetFontSize();
 });
 document.getElementById('btn-font-down')?.addEventListener('click', () => {
-  if (baseFontSize > 0.7) {
-    baseFontSize -= 0.08;
-    const ps = document.getElementById('player-section');
-    if (ps) ps.style.fontSize = baseFontSize + 'rem';
-  }
+  sheetLyricRem -= 0.1;
+  applySheetFontSize();
+});
+applySheetFontSize();
+
+// Mute Playback Button (silences audio while playback & auto-scroll continue)
+let globalMuted = false;
+const mutePlaybackBtn = document.getElementById('btn-mute-playback');
+function updateMuteUI() {
+  if (!mutePlaybackBtn) return;
+  mutePlaybackBtn.classList.toggle('active', globalMuted);
+  mutePlaybackBtn.textContent = globalMuted ? '🔇 Muted' : '🔊 Mute';
+  if (typeof applyStemMuteState === 'function') applyStemMuteState();
+}
+mutePlaybackBtn?.addEventListener('click', () => {
+  globalMuted = !globalMuted;
+  updateMuteUI();
 });
 
 // Hands-Free Auto Scroll
@@ -2405,8 +2426,17 @@ document.getElementById('btn-copy-header')?.addEventListener('click', () => {
   });
 });
 
-// Print
-document.getElementById('btn-print')?.addEventListener('click', () => window.print());
+// Print & Save as PDF (clean chord-sheet-only view)
+function triggerCleanPrint() {
+  const prevTitle = document.title;
+  const t = currentSong?.metadata?.title || currentSong?.filename || 'Chord Sheet';
+  const a = currentSong?.metadata?.artist;
+  document.title = a && a !== 'Unknown Artist' ? `${t} - ${a}` : t;
+  window.print();
+  setTimeout(() => { document.title = prevTitle; }, 500);
+}
+document.getElementById('btn-print')?.addEventListener('click', triggerCleanPrint);
+document.getElementById('btn-download-pdf')?.addEventListener('click', triggerCleanPrint);
 
 // Theme Toggle
 document.getElementById('btn-theme')?.addEventListener('click', () => {
@@ -2752,6 +2782,12 @@ const stemBgAudio = document.getElementById('stem-audio-bg');
 let stemsPreloadedForSongId = null;
 
 function applyStemMuteState() {
+  if (typeof globalMuted !== 'undefined' && globalMuted) {
+    nativeAudio.muted = true;
+    if (stemVoxAudio) stemVoxAudio.muted = true;
+    if (stemBgAudio) stemBgAudio.muted = true;
+    return;
+  }
   const ready = Boolean(currentStemStatus && currentStemStatus.available && stemsPreloadedForSongId === currentSong?.song_id);
   if (!ready || currentStemMode === 'full') {
     nativeAudio.muted = false;
