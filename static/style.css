@@ -2406,3 +2406,51 @@
         width: 56px;
       }
     }
+
+    .stem-progress-banner {
+      margin-bottom: 0.75rem;
+      padding: 0.55rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(180, 101, 21, 0.08);
+    }
+
+    .stem-progress-banner.is-ready {
+      border-color: #16a34a;
+      background: rgba(22, 163, 74, 0.1);
+    }
+
+    .stem-banner-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+
+    .stem-banner-text {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .stem-banner-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+
+    .stem-banner-dismiss {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 0.85rem;
+      padding: 0 0.25rem;
+    }
+
+    .stem-banner-bar-wrap {
+      margin-top: 0.4rem;
+      height: 5px;
+    }

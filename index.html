@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261221e">
+  <link rel="stylesheet" href="/static/style.css?v=20261221f">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -203,6 +203,21 @@
           <div id="status-text" style="font-weight: 600; font-size: 0.85rem; color: var(--accent);">Analyzing audio...</div>
           <div class="progress-bar-container" style="margin-top: 0.4rem;">
             <div class="progress-bar" id="progress-bar"></div>
+          </div>
+        </div>
+
+        <!-- Non-blocking Background Stem Separation Progress & Next-Step Lyrics Prompt -->
+        <div id="stem-progress-banner" class="stem-progress-banner" style="display: none;">
+          <div class="stem-banner-row">
+            <span id="stem-banner-text" class="stem-banner-text">Separating vocals &amp; background…</span>
+            <div id="stem-banner-actions" class="stem-banner-actions" style="display: none;">
+              <button type="button" class="btn-micro" id="stem-banner-fetch-btn">🎵 Fetch Online &amp; Align</button>
+              <button type="button" class="btn-micro" id="stem-banner-asr-btn">Transcribe Offline</button>
+            </div>
+            <button type="button" class="stem-banner-dismiss" id="stem-banner-dismiss" title="Dismiss" style="display: none;">✕</button>
+          </div>
+          <div class="progress-bar-container stem-banner-bar-wrap" id="stem-banner-bar-wrap">
+            <div class="progress-bar" id="stem-banner-bar"></div>
           </div>
         </div>
 
@@ -564,6 +579,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261221e" defer></script>
+<script src="/static/app.js?v=20261221f" defer></script>
 </body>
 </html>

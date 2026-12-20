@@ -908,6 +908,10 @@ async def import_youtube_endpoint(payload: dict = Body(...)):
             ext=".opus"
         )
         saved_data["is_cached"] = False
+        try:
+            stem_separator.enqueue_batch([song_id])
+        except Exception as _stem_err:
+            print(f"Auto stem separation queue warning for {song_id}: {_stem_err}")
         print(f"✅ Saved YouTube song to library: {clean_title} (ID: {song_id})")
         return JSONResponse(saved_data)
 
@@ -1133,6 +1137,10 @@ async def analyze_file_endpoint(
             ext=ext
         )
         saved_data["is_cached"] = False
+        try:
+            stem_separator.enqueue_batch([song_id])
+        except Exception as _stem_err:
+            print(f"Auto stem separation queue warning for {song_id}: {_stem_err}")
         print(f"✅ Saved song {orig_filename} to library (Song ID: {song_id})")
         return JSONResponse(saved_data)
     except Exception as e:
@@ -1179,6 +1187,10 @@ async def analyze_path_endpoint(payload: dict = Body(...)):
             is_instrumental=payload.get("is_instrumental", False)
         )
         saved_data["is_cached"] = False
+        try:
+            stem_separator.enqueue_batch([song_id])
+        except Exception as _stem_err:
+            print(f"Auto stem separation queue warning for {song_id}: {_stem_err}")
         return JSONResponse(saved_data)
     except Exception as e:
         import traceback

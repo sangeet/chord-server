@@ -2975,6 +2975,73 @@ function stopStemPolling() {
   }
 }
 
+const _stemBannerDismissedFor = new Set();
+let _stemWasInProgressFor = null;
+
+function songHasAnyLyrics(song) {
+  if (!song) return false;
+  if (song.has_lyrics) return true;
+  if (song.lrc_lyrics && song.lrc_lyrics.trim()) return true;
+  if (Array.isArray(song.bars) && song.bars.some(b => b.lyrics && b.lyrics.trim())) return true;
+  return false;
+}
+
+function updateStemProgressBanner(songId, status) {
+  const banner = document.getElementById('stem-progress-banner');
+  const textEl = document.getElementById('stem-banner-text');
+  const barWrap = document.getElementById('stem-banner-bar-wrap');
+  const barEl = document.getElementById('stem-banner-bar');
+  const actionsEl = document.getElementById('stem-banner-actions');
+  const dismissBtn = document.getElementById('stem-banner-dismiss');
+  if (!banner || !textEl) return;
+
+  if (!status || !songId) {
+    banner.style.display = 'none';
+    return;
+  }
+
+  if (status.in_progress) {
+    _stemWasInProgressFor = songId;
+    banner.classList.remove('is-ready');
+    banner.style.display = 'block';
+    const pct = Math.max(0, Math.min(100, Number(status.progress || status.pct || 0)));
+    const eta = status.eta ? ` · ETA ${status.eta}` : '';
+    const msg = status.message || `Separating vocals & background… ${Math.round(pct)}%${eta}`;
+    textEl.textContent = `${msg} — chords & playback remain usable.`;
+    if (barWrap) barWrap.style.display = 'block';
+    if (barEl) barEl.style.width = `${Math.max(4, pct)}%`;
+    if (actionsEl) actionsEl.style.display = 'none';
+    if (dismissBtn) dismissBtn.style.display = 'none';
+    return;
+  }
+
+  if (status.available && _stemWasInProgressFor === songId && !songHasAnyLyrics(currentSong) && !_stemBannerDismissedFor.has(songId)) {
+    banner.classList.add('is-ready');
+    banner.style.display = 'block';
+    textEl.textContent = 'Stems ready! Add lyrics now:';
+    if (barWrap) barWrap.style.display = 'none';
+    if (actionsEl) actionsEl.style.display = 'inline-flex';
+    if (dismissBtn) dismissBtn.style.display = 'inline-block';
+    return;
+  }
+
+  banner.style.display = 'none';
+}
+
+document.getElementById('stem-banner-dismiss')?.addEventListener('click', () => {
+  if (currentSong?.song_id) _stemBannerDismissedFor.add(currentSong.song_id);
+  const banner = document.getElementById('stem-progress-banner');
+  if (banner) banner.style.display = 'none';
+});
+document.getElementById('stem-banner-fetch-btn')?.addEventListener('click', () => {
+  document.getElementById('btn-fetch-syncedlyrics')?.click();
+  setTimeout(() => document.getElementById('submit-search-lyrics-btn')?.click(), 180);
+});
+document.getElementById('stem-banner-asr-btn')?.addEventListener('click', () => {
+  document.getElementById('btn-fetch-syncedlyrics')?.click();
+  setTimeout(() => document.getElementById('offline-asr-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+});
+
 async function refreshStemStatus(songId) {
   stopStemPolling();
   if (!songId) return;
@@ -2984,6 +3051,7 @@ async function refreshStemStatus(songId) {
     const status = await res.json();
     if (!currentSong || currentSong.song_id !== songId) return;
     setStemButtonsUI(status);
+    updateStemProgressBanner(songId, status);
     if (status.available) {
       preloadHiddenStems(songId, status);
     } else {
