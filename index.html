@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261220s">
+  <link rel="stylesheet" href="/static/style.css?v=20261220t">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -126,7 +126,10 @@
               <button class="tab-btn" id="tab-ug-text" title="Monospace Plain Text UG Chart" style="padding: 0.2rem 0.5rem; font-size: 0.78rem;">🔤 Plain</button>
               <button class="tab-btn" id="tab-chordpro" title="ChordPro Text Format" style="padding: 0.2rem 0.5rem; font-size: 0.78rem;">📄 ChordPro</button>
               <button class="btn-micro" id="btn-transpose-down" title="Transpose Down 1 Semitone">♭ -1</button>
-              <span class="btn-micro" id="transpose-label" style="cursor: default; font-family: var(--font-mono); font-weight: 700;">Key: --</span>
+              <div class="more-menu-wrap" id="key-picker-wrap">
+                <button class="btn-micro" id="transpose-label" title="Click to pick target key" style="font-family: var(--font-mono); font-weight: 700;">Key: -- ▾</button>
+                <div class="more-menu-dropdown key-picker-grid" id="key-picker-dropdown" role="menu"></div>
+              </div>
               <button class="btn-micro" id="btn-transpose-up" title="Transpose Up 1 Semitone">♯ +1</button>
               <button class="btn-micro" id="btn-font-down" title="Decrease Font Size">A-</button>
               <button class="btn-micro" id="btn-font-up" title="Increase Font Size">A+</button>
@@ -528,6 +531,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261220s" defer></script>
+<script src="/static/app.js?v=20261220t" defer></script>
 </body>
 </html>

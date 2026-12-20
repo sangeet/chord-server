@@ -782,6 +782,61 @@
     .more-menu-dropdown.open {
       display: flex;
     }
+    .key-picker-grid {
+      min-width: 196px;
+      padding: 0.45rem;
+      left: 50%;
+      right: auto;
+      transform: translateX(-50%);
+    }
+    .key-picker-grid.open {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+    .key-pick-btn {
+      padding: 0.35rem 0.25rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      position: relative;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .key-pick-btn:hover {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: #f59e0b;
+    }
+    .key-pick-btn.active {
+      background: #f59e0b;
+      border-color: #fbbf24;
+      color: #0f1318;
+    }
+    .key-pick-btn.is-orig::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.7;
+    }
+    body.light-theme .key-pick-btn:hover {
+      background: rgba(180, 101, 21, 0.16);
+      border-color: #b46515;
+    }
+    body.light-theme .key-pick-btn.active {
+      background: #d98a2b;
+      border-color: #9a5a14;
+      color: #1e140b;
+    }
     .more-menu-item {
       display: flex;
       align-items: center;

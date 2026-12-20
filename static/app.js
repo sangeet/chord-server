@@ -2335,6 +2335,61 @@ document.getElementById('btn-transpose-reset')?.addEventListener('click', () => 
   updateTransposeUI();
 });
 
+// Single-click 12-key Transpose Dropdown Picker
+const keyPickerBtn = document.getElementById('transpose-label');
+const keyPickerDropdown = document.getElementById('key-picker-dropdown');
+
+function getRootIndex(chordStr) {
+  if (!chordStr || chordStr === '--') return -1;
+  const m = chordStr.match(/^([A-G][b#]?)/);
+  if (!m) return -1;
+  let r = m[1];
+  if (FLAT_TO_SHARP[r]) r = FLAT_TO_SHARP[r];
+  return SEMITONES_SHARP.indexOf(r);
+}
+
+function renderKeyPickerGrid() {
+  if (!keyPickerDropdown) return;
+  const baseKey = currentSong?.key || 'C';
+  const origIdx = getRootIndex(baseKey);
+  const scale = currentAccidentalMode === 'flat' ? SEMITONES_FLAT : SEMITONES_SHARP;
+  const curIdx = origIdx >= 0 ? (origIdx + currentTranspose + 120) % 12 : -1;
+
+  keyPickerDropdown.innerHTML = scale.map((note, idx) => {
+    const isOrig = idx === origIdx;
+    const isActive = idx === curIdx;
+    const title = isOrig ? `${note} (Original key)` : `Transpose to ${note}`;
+    return `<button type="button" class="key-pick-btn${isActive ? ' active' : ''}${isOrig ? ' is-orig' : ''}" data-key-idx="${idx}" title="${title}">${note}</button>`;
+  }).join('');
+
+  keyPickerDropdown.querySelectorAll('.key-pick-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const targetIdx = parseInt(btn.getAttribute('data-key-idx'), 10);
+      if (origIdx < 0 || isNaN(targetIdx)) return;
+      let diff = (targetIdx - origIdx + 12) % 12;
+      if (diff > 6) diff -= 12; // shortest shift (-5..+6)
+      currentTranspose = diff;
+      updateTransposeUI();
+      keyPickerDropdown.classList.remove('open');
+    });
+  });
+}
+
+keyPickerBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!currentSong) return;
+  renderKeyPickerGrid();
+  moreMenuDropdown?.classList.remove('open');
+  alignMenuDropdown?.classList.remove('open');
+  keyPickerDropdown?.classList.toggle('open');
+});
+document.addEventListener('click', (e) => {
+  if (keyPickerDropdown?.classList.contains('open') && !e.target.closest('#key-picker-wrap')) {
+    keyPickerDropdown.classList.remove('open');
+  }
+});
+
 // Font Sizing Controls (actually scales Sheet lyrics & chord pills smoothly via CSS vars)
 let sheetLyricRem = parseFloat(localStorage.getItem('sheet_lyric_rem')) || 1.02;
 function applySheetFontSize() {
