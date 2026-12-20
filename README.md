@@ -4,7 +4,9 @@ A self-hosted LAN web app for musicians to analyze local audio files or YouTube 
 
 Everything runs locally on **CPU** (Linux & macOS).
 
-> **Deep dive:** See **[docs/FEATURES.md](docs/FEATURES.md)** for the full architecture diagram, pipeline breakdown, and feature showcase.
+![Offline Chord Finder Canvas Overview](docs/screenshots/01-canvas-overview.webp)
+
+> **Deep dive:** See **[docs/FEATURES.md](docs/FEATURES.md)** for the full architecture diagram, pipeline breakdown, and illustrated feature walkthrough.
 
 ---
 
