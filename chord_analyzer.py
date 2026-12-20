@@ -82,6 +82,81 @@ def _chord_triad_pcs(root_idx, quality):
     return {root_idx, (root_idx + third) % 12, (root_idx + 7) % 12}
 
 
+# Krumhansl-Schmuckler tonal key profiles (C major / C minor)
+_KS_MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], dtype=float)
+_KS_MINOR = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17], dtype=float)
+
+
+def estimate_key_from_chords(raw_chords):
+    """
+    Estimate the musical key (major or minor root, e.g. 'Bm', 'D', 'Eb', 'Fm')
+    from chord segments using Krumhansl-Schmuckler correlation over duration-weighted
+    pitch classes, with a mild tonic bonus for the opening/closing chord.
+    """
+    if not raw_chords:
+        return 'C'
+
+    pc_hist = np.zeros(12, dtype=float)
+    root_hist = np.zeros(12, dtype=float)
+    parsed = []
+
+    for c in raw_chords:
+        cname = c.get('chord') or ''
+        dur = max(0.0, float(c.get('end', 0)) - float(c.get('start', 0)))
+        if dur <= 0:
+            continue
+        base = cname.split('/')[0]
+        r_idx, q = _parse_chord_root_quality(base)
+        if r_idx is None:
+            continue
+        is_min = q.startswith('m') and not q.startswith('maj')
+        parsed.append((r_idx, is_min, dur))
+        root_hist[r_idx] += dur
+        pcs = _chord_triad_pcs(r_idx, q)
+        for p in pcs:
+            # Weight chord root slightly more than 3rd/5th
+            pc_hist[p] += dur * (1.35 if p == r_idx else 0.9)
+        if '7' in q:
+            seventh = (r_idx + (11 if 'maj7' in q else 10)) % 12
+            pc_hist[seventh] += dur * 0.55
+
+    if pc_hist.sum() <= 0:
+        return 'C'
+
+    first_root, first_min = (parsed[0][0], parsed[0][1]) if parsed else (None, None)
+    last_root, last_min = (parsed[-1][0], parsed[-1][1]) if parsed else (None, None)
+
+    best_key = 'C'
+    best_score = -1e9
+    for tonic in range(12):
+        maj_prof = np.roll(_KS_MAJOR, tonic)
+        min_prof = np.roll(_KS_MINOR, tonic)
+
+        maj_corr = float(np.corrcoef(pc_hist, maj_prof)[0, 1])
+        min_corr = float(np.corrcoef(pc_hist, min_prof)[0, 1])
+
+        # Gentle tonic-anchor tie-breaker for relative major/minor (e.g. Bm vs D)
+        if tonic == first_root:
+            if first_min:
+                min_corr += 0.08
+            else:
+                maj_corr += 0.08
+        if tonic == last_root:
+            if last_min:
+                min_corr += 0.06
+            else:
+                maj_corr += 0.06
+
+        if maj_corr > best_score:
+            best_score = maj_corr
+            best_key = ROOT_LIST[tonic]
+        if min_corr > best_score:
+            best_score = min_corr
+            best_key = f"{ROOT_LIST[tonic]}m"
+
+    return best_key
+
+
 def smooth_raw_chords(raw_chords, min_flicker_sec=0.85, same_root_sec=0.95):
     """
     Merge consecutive identical chords and remove short BTC flicker artifacts:
@@ -464,8 +539,8 @@ class ChordAnalyzer:
                 'lyrics': ''
             })
 
-        # 6. Estimate key
-        estimated_key = max(chord_freq, key=chord_freq.get) if chord_freq else 'C'
+        # 6. Estimate musical key using Krumhansl-Schmuckler chord-tone profile matching
+        estimated_key = estimate_key_from_chords(raw_chords)
 
         return {
             'bpm': bpm,
