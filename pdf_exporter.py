@@ -1,6 +1,6 @@
 """
 Direct vector PDF exporter for Offline Chord Finder.
-Generates a clean, compact, chord-over-lyric A4 PDF with no UI chrome,
+Generates a clean, compact, chord-over-lyric A4 PDF matching Sheet view,
 respecting live transpose, flat/sharp accidental mode, and simplify toggle.
 """
 
@@ -57,28 +57,6 @@ def format_chord(chord: str, transpose: int = 0, mode: str = 'flat', simplify: b
     return _simplify_chord(res) if simplify else res
 
 
-def _chunk_bars_into_lines(bars: List[Dict], max_bars_per_line: int = 4) -> List[List[Dict]]:
-    """Group consecutive bars into clean readable lines (matching Sheet view flow)."""
-    lines: List[List[Dict]] = []
-    cur: List[Dict] = []
-    for b in bars:
-        has_chords = bool(b.get('chords'))
-        has_lyrics = bool((b.get('lyrics') or '').strip())
-        if not has_chords and not has_lyrics:
-            if cur:
-                lines.append(cur)
-                cur = []
-            continue
-        cur_has_lyrics = any((x.get('lyrics') or '').strip() for x in cur)
-        if cur and (cur_has_lyrics != has_lyrics or len(cur) >= max_bars_per_line):
-            lines.append(cur)
-            cur = []
-        cur.append(b)
-    if cur:
-        lines.append(cur)
-    return lines
-
-
 def _safe_ascii(text: str) -> str:
     """Keep built-in PDF Helvetica/Courier fonts safe when lyrics contain smart quotes etc."""
     if not text:
@@ -94,19 +72,69 @@ def _safe_ascii(text: str) -> str:
     )
 
 
+def _group_bars_into_rows(bars: List[Dict]) -> List[Dict]:
+    """
+    Build clean Sheet-view-style rows:
+      - Consecutive chord-only bars are packed together (skipping empty gap bars)
+        and rendered as tidy horizontal lines of up to 4 chords each.
+      - Lyric bars stay 1 row per bar (matching Sheet view) unless there is a
+        trailing gap, with subtle section spacing on gaps >= 2.5s.
+    """
+    rows: List[Dict] = []
+    chord_buf: List[Dict] = []
+    prev_end = None
+    prev_type = None
+
+    def flush_chords():
+        nonlocal chord_buf, prev_type
+        if not chord_buf:
+            return
+        rows.append({'type': 'chords', 'bars': chord_buf, 'gap': prev_type == 'lyrics'})
+        chord_buf = []
+        prev_type = 'chords'
+
+    for b in bars:
+        has_chords = bool(b.get('chords'))
+        has_lyrics = bool((b.get('lyrics') or '').strip())
+        if not has_chords and not has_lyrics:
+            continue
+
+        start = float(b.get('start') or 0)
+        end = float(b.get('end') or start)
+        has_gap = prev_end is not None and (start - prev_end) >= 2.5
+
+        if not has_lyrics:
+            chord_buf.append(b)
+        else:
+            gap_before = has_gap or (prev_type == 'chords')
+            flush_chords()
+            rows.append({'type': 'lyric', 'bars': [b], 'gap': gap_before})
+            prev_type = 'lyrics'
+
+        prev_end = end
+
+    flush_chords()
+    return rows
+
+
 def build_chord_sheet_pdf(
     song_data: Dict,
     transpose: int = 0,
     mode: str = 'flat',
     simplify: bool = False,
 ) -> bytes:
-    """Build a compact, searchable vector A4 PDF for a song and return raw bytes."""
+    """Build a compact, searchable vector A4 PDF matching Sheet view with zero right-edge clipping."""
     buf = io.BytesIO()
     page_w, page_h = A4
     margin_x = 14 * mm
     margin_top = 14 * mm
     margin_bottom = 14 * mm
     usable_w = page_w - 2 * margin_x
+
+    # Courier 9pt character width is 0.6 * 9 = 5.4pt; compute exact safe column cap
+    font_size = 9.0
+    char_w = font_size * 0.6
+    max_chars = max(56, int(usable_w / char_w) - 2)
 
     c = canvas.Canvas(buf, pagesize=A4)
     meta = song_data.get('metadata') or {}
@@ -133,10 +161,10 @@ def build_chord_sheet_pdf(
         y = page_h - margin_top
 
     # Header block
-    c.setFont('Helvetica-Bold', 18)
+    c.setFont('Helvetica-Bold', 17)
     c.setFillColorRGB(0.08, 0.08, 0.08)
     c.drawString(margin_x, y - 2, title[:70])
-    y -= 20
+    y -= 19
 
     sub_parts = []
     if artist and artist != 'Unknown Artist':
@@ -147,86 +175,77 @@ def build_chord_sheet_pdf(
     if simplify:
         sub_parts.append("Simplified")
     if sub_parts:
-        c.setFont('Helvetica', 10)
+        c.setFont('Helvetica', 9.5)
         c.setFillColorRGB(0.32, 0.32, 0.32)
         c.drawString(margin_x, y, "   |   ".join(sub_parts)[:100])
-        y -= 10
+        y -= 9
 
-    # Thin divider
     c.setStrokeColorRGB(0.75, 0.75, 0.75)
     c.setLineWidth(0.7)
     c.line(margin_x, y, page_w - margin_x, y)
     y -= 14
 
-    bars = song_data.get('bars') or []
-    lines = _chunk_bars_into_lines(bars, max_bars_per_line=4)
-    prev_has_lyrics = None
+    rows = _group_bars_into_rows(song_data.get('bars') or [])
 
-    for bar_group in lines:
-        has_lyrics = any((b.get('lyrics') or '').strip() for b in bar_group)
-        if prev_has_lyrics is not None and prev_has_lyrics != has_lyrics:
-            y -= 7
-        prev_has_lyrics = has_lyrics
+    for row in rows:
+        if row['gap']:
+            y -= 6
 
-        if not has_lyrics:
-            # Chord-only line
-            if y < margin_bottom + 18:
-                new_page()
-            chord_tokens = []
-            for b in bar_group:
-                for ch in (b.get('chords') or []):
-                    chord_tokens.append(format_chord(ch, transpose=transpose, mode=mode, simplify=simplify))
-            if chord_tokens:
-                c.setFont('Courier-Bold', 10)
+        if row['type'] == 'chords':
+            tokens = [
+                format_chord(ch, transpose=transpose, mode=mode, simplify=simplify)
+                for b in row['bars']
+                for ch in (b.get('chords') or [])
+            ]
+            if not tokens:
+                continue
+            # Pack cleanly at 4 chords per line (compact, matches Sheet view intro blocks)
+            for i in range(0, len(tokens), 4):
+                line_txt = "   ".join(tokens[i:i + 4])
+                if y < margin_bottom + 14:
+                    new_page()
+                c.setFont('Courier-Bold', font_size)
                 c.setFillColorRGB(0.05, 0.05, 0.05)
-                c.drawString(margin_x, y, "   ".join(chord_tokens)[:95])
-                y -= 14
+                c.drawString(margin_x, y, line_txt[:max_chars])
+                y -= 12.5
             continue
 
-        # Build aligned monospace chord-line + lyric-line pair
-        chord_line = ""
-        lyric_line = ""
-        for b in bar_group:
-            lyr = _safe_ascii((b.get('lyrics') or '').strip())
-            chs = [format_chord(ch, transpose=transpose, mode=mode, simplify=simplify) for ch in (b.get('chords') or [])]
-            ch_str = " ".join(chs)
-            if not lyr and not ch_str:
-                continue
-            col_w = max(len(lyr), len(ch_str)) + 2
-            chord_line += ch_str.ljust(col_w)
-            lyric_line += lyr.ljust(col_w)
+        # Single lyric bar row — matches Sheet view line-for-line
+        b = row['bars'][0]
+        lyr = _safe_ascii((b.get('lyrics') or '').strip())
+        chs = [format_chord(ch, transpose=transpose, mode=mode, simplify=simplify) for ch in (b.get('chords') or [])]
+        ch_str = "  ".join(chs)
 
-        chord_line = chord_line.rstrip()
-        lyric_line = lyric_line.rstrip()
+        col_w = max(len(lyr), len(ch_str))
+        chord_line = ch_str.ljust(col_w).rstrip()
+        lyric_line = lyr.ljust(col_w).rstrip()
 
-        # Simple column-safe wrap at max_chars so lines never clip off the page
-        max_chars = 88
         pos = 0
         total_len = max(len(chord_line), len(lyric_line), 1)
         while pos < total_len:
             end = min(total_len, pos + max_chars)
             if end < total_len and len(lyric_line) > end:
                 sp = lyric_line.rfind(' ', pos, end)
-                if sp > pos + 20:
+                if sp > pos + 16:
                     end = sp + 1
             c_seg = chord_line[pos:end].rstrip()
             l_seg = lyric_line[pos:end].rstrip()
             pos = end
 
-            needed_h = 26 if c_seg else 15
+            needed_h = 24 if c_seg else 14
             if y < margin_bottom + needed_h:
                 new_page()
 
             if c_seg:
-                c.setFont('Courier-Bold', 9.5)
+                c.setFont('Courier-Bold', font_size)
                 c.setFillColorRGB(0.05, 0.05, 0.05)
                 c.drawString(margin_x, y, c_seg)
-                y -= 11
+                y -= 10.5
             if l_seg:
-                c.setFont('Courier', 9.5)
+                c.setFont('Courier', font_size)
                 c.setFillColorRGB(0.15, 0.15, 0.15)
                 c.drawString(margin_x, y, l_seg)
-                y -= 14
+                y -= 13.0
 
     draw_footer()
     c.save()
