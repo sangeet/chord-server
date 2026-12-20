@@ -1,0 +1,17 @@
+services:
+  chord-finder:
+    build: .
+    container_name: offline-chord-finder
+    restart: unless-stopped
+    ports:
+      - "8085:8085"
+    volumes:
+      - ./library:/app/library
+      # Cache downloaded MDX-Net & MMS_FA models across restarts
+      - chord_models:/root/.cache
+    environment:
+      # Optional comma-separated song IDs that cannot be deleted from the UI
+      - PROTECTED_SONG_IDS=
+
+volumes:
+  chord_models:
