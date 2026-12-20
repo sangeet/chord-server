@@ -23,19 +23,6 @@ flowchart LR
 
 ---
 
-## Screenshots
-
-> Add your screenshots to `docs/screenshots/` and they will render automatically here.
-
-| View | Preview |
-|---|---|
-| **Sheet View (Warm Parchment Light Theme)** | `![Sheet View Light](screenshots/sheet-light.png)` |
-| **Canvas Editor (Drag-to-Shift Words & Chords)** | `![Canvas Editor](screenshots/canvas-editor.png)` |
-| **Batch Stem Manager** | `![Batch Stem Manager](screenshots/batch-stems.png)` |
-| **Dark Theme / Tablet View** | `![Tablet View](screenshots/tablet-remote.png)` |
-
----
-
 ## Feature Deep Dive
 
 ### 1. Offline Chord & Key Recognition (`chord_analyzer.py`, `btc_engine/`)
