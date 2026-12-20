@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261221i">
+  <link rel="stylesheet" href="/static/style.css?v=20261221j">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -110,16 +110,12 @@
                 <button class="btn-micro" id="btn-neural-align" title="Alignment status & actions">
                   <span id="neural-align-icon">🧠</span> <span id="neural-align-btn-text">Align</span>
                 </button>
-                <div class="more-menu-dropdown" id="align-menu-dropdown" style="min-width: 255px;">
-                  <div id="align-status-detail" style="padding: 0.45rem 0.7rem; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; border-bottom: 1px solid var(--border); margin-bottom: 0.25rem;">
+                <div class="more-menu-dropdown" id="align-menu-dropdown" style="min-width: 340px; padding: 0.45rem;">
+                  <div id="align-status-detail" style="padding: 0.4rem 0.55rem 0.55rem; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; border-bottom: 1px solid var(--border); margin-bottom: 0.35rem;">
                     Alignment status
                   </div>
-                  <button class="more-menu-item" id="btn-run-lrc-align">
-                    <span>🧠</span> <span>LRC-Anchored Align</span>
-                  </button>
-                  <button class="more-menu-item" id="btn-run-deep-align-from-pop">
-                    <span>🎯</span> <span>Deep Re-Align (Ignore LRC)</span>
-                  </button>
+                  <div id="align-versions-list" class="align-versions-list"></div>
+                  <div class="more-menu-sep" style="margin: 0.4rem 0;"></div>
                   <button class="more-menu-item" id="btn-open-shift-from-pop">
                     <span>⏱️</span> <span>Shift / Anchor Lyrics</span>
                   </button>
@@ -579,6 +575,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261221i" defer></script>
+<script src="/static/app.js?v=20261221j" defer></script>
 </body>
 </html>

@@ -2163,17 +2163,117 @@ async function runLrcAnchoredNeuralAlign() {
 const alignMenuDropdown = document.getElementById('align-menu-dropdown');
 const alignStatusDetail = document.getElementById('align-status-detail');
 
+function _inferActiveLyricVersion(song) {
+  if (!song) return 'lrc';
+  if (song.active_lyric_version === 'lrc' || song.active_lyric_version === 'deep' || song.active_lyric_version === 'asr') {
+    return song.active_lyric_version;
+  }
+  const m = String(song.lyrics_align_method || '');
+  if (m.includes('asr') || m.includes('qwen')) return 'asr';
+  if (m.includes('global_mms') || m.includes('deep')) return 'deep';
+  return 'lrc';
+}
+
+async function switchLyricVersion(versionKey) {
+  if (!currentSong?.song_id) return;
+  try {
+    const res = await fetch(`/api/songs/${encodeURIComponent(currentSong.song_id)}/switch_lyric_version`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: versionKey }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Could not switch lyric version');
+    }
+    const updated = await res.json();
+    currentSong = updated;
+    if (typeof renderInteractiveChart === 'function') renderInteractiveChart();
+    if (typeof updateTextOutputs === 'function') updateTextOutputs();
+    if (typeof updateNeuralAlignUI === 'function') updateNeuralAlignUI();
+    updateAlignStatusDetail();
+    showTaskBanner(`✓ Switched to ${versionKey === 'lrc' ? 'LRC-Anchored Align' : (versionKey === 'deep' ? 'Deep Align (Ignore LRC)' : 'Offline Transcribe + Align')}`, 100, 'ready');
+    setTimeout(() => { if (!currentStemStatus?.in_progress) hideTaskBanner(); }, 2500);
+  } catch (err) {
+    showTaskBanner(`Switch failed: ${err.message}`, 100, 'error');
+  }
+}
+
 function updateAlignStatusDetail() {
   if (!alignStatusDetail || !currentSong) return;
   const method = currentSong.lyrics_align_method;
   const hasVox = Boolean(currentStemStatus && currentStemStatus.available);
-  let statusLine = 'Not aligned yet';
-  if (method === 'global_mms_vocals') statusLine = '✨ Globally aligned (MMS_FA · vocals stem)';
-  else if (method === 'global_mms') statusLine = '✨ Globally aligned (MMS_FA · full mix)';
-  else if (currentSong.lyrics_neural_aligned) statusLine = '🧠 LRC-anchored neural alignment (MMS_FA)';
-  else if (currentSong.lyrics_aligned) statusLine = '♪ Heuristic LRC timestamps only';
+  const hasLyrics = songHasAnyLyrics(currentSong);
+  const activeVer = hasLyrics ? _inferActiveLyricVersion(currentSong) : null;
+  const versions = currentSong.lyric_versions || {};
+
+  let statusLine = 'No lyrics aligned yet';
+  if (method === 'qwen_asr_vocals' || method === 'qwen_asr') statusLine = 'Offline Transcribe + Deep Align';
+  else if (method === 'global_mms_vocals') statusLine = '🎯 Deep Align (MMS_FA · vocals stem)';
+  else if (method === 'global_mms') statusLine = '🎯 Deep Align (MMS_FA · full mix)';
+  else if (currentSong.lyrics_neural_aligned) statusLine = '🧠 LRC-Anchored Align (MMS_FA)';
+  else if (currentSong.lyrics_aligned) statusLine = '♪ Heuristic LRC timestamps';
   const stemLine = hasVox ? 'Stems: Ready (vocals.opus)' : 'Stems: Not separated (using full mix)';
-  alignStatusDetail.innerHTML = `<strong style="color: var(--text);">${statusLine}</strong><br>${stemLine}`;
+  alignStatusDetail.innerHTML = `<strong style="color: var(--text-main);">${statusLine}</strong><br>${stemLine}`;
+
+  const listEl = document.getElementById('align-versions-list');
+  if (!listEl) return;
+
+  const defs = [
+    {
+      key: 'lrc',
+      title: '🧠 LRC-Anchored Align',
+      desc: 'Best when online/embedded LRC timestamps are mostly in sync. Tightens every word to the music.',
+      run: () => runLrcAnchoredNeuralAlign(),
+    },
+    {
+      key: 'deep',
+      title: '🎯 Deep Align (Ignore LRC)',
+      desc: 'Ignores LRC timestamps completely. Use when lyrics are shifted, off-beat, or have missing gaps. Saved separately so you can compare.',
+      run: () => document.getElementById('btn-deep-realign')?.click(),
+    },
+    {
+      key: 'asr',
+      title: 'Offline Transcribe + Align',
+      desc: 'Uses Qwen3-ASR on isolated vocals (no internet needed) and romanizes Hindi to Hinglish. Requires separated stems.',
+      run: () => {
+        document.getElementById('btn-fetch-syncedlyrics')?.click();
+        setTimeout(() => document.getElementById('offline-asr-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+      },
+    },
+  ];
+
+  listEl.innerHTML = '';
+  defs.forEach(def => {
+    const isActive = activeVer === def.key;
+    const isSaved = isActive || Boolean(versions[def.key]);
+    const card = document.createElement('div');
+    card.className = 'align-ver-card' + (isActive ? ' is-active' : '');
+    const badgeClass = isActive ? 'align-ver-badge is-active' : (isSaved ? 'align-ver-badge is-saved' : 'align-ver-badge');
+    const badgeText = isActive ? '✓ Active' : (isSaved ? '✓ Saved' : 'Run');
+    const rerunHtml = isSaved ? `<button type="button" class="align-ver-rerun" title="Re-calculate this version">Re-run</button>` : '';
+    card.innerHTML = `
+      <div class="align-ver-top">
+        <span class="align-ver-title">${def.title}</span>
+        <span class="align-ver-actions">
+          <span class="${badgeClass}">${badgeText}</span>
+          ${rerunHtml}
+        </span>
+      </div>
+      <div class="align-ver-desc">${def.desc}</div>
+    `;
+    card.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const rerunBtn = e.target.closest('.align-ver-rerun');
+      alignMenuDropdown?.classList.remove('open');
+      if (rerunBtn || !isSaved) {
+        def.run();
+      } else if (!isActive) {
+        switchLyricVersion(def.key);
+      }
+    });
+    listEl.appendChild(card);
+  });
 }
 
 btnNeuralAlign?.addEventListener('click', (e) => {
@@ -3594,8 +3694,9 @@ modalDeepAlignBtn?.addEventListener('click', async () => {
     const res = await fetch(`/api/songs/${encodeURIComponent(songId)}/deep_align`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lyrics_text: text }),
+      body: JSON.stringify({ lyrics_text: text, source: window._modalLyricsFromAsr ? 'asr' : 'deep' }),
     });
+    window._modalLyricsFromAsr = false;
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'Failed to start deep alignment');
     if (lyricsSearchModal) lyricsSearchModal.style.display = 'none';
@@ -4381,6 +4482,15 @@ document.getElementById('btn-fetch-syncedlyrics')?.addEventListener('click', ref
 
 asrTranscribeBtn?.addEventListener('click', async () => {
   if (!currentSong?.song_id) return;
+  const hasStems = Boolean(currentStemStatus && currentStemStatus.available);
+  if (!hasStems) {
+    const okStems = confirm(
+      'Offline transcription requires separated vocal stems for usable accuracy.\n\n' +
+      'Separate stems for this song now?'
+    );
+    if (okStems) asrSeparateStemsBtn?.click();
+    return;
+  }
   const modelKey = asrModelSelect?.value || '0.6b';
   const info = asrModelsCache.find(m => m.key === modelKey);
   if (info && !info.cached) {
@@ -4428,6 +4538,7 @@ asrTranscribeBtn?.addEventListener('click', async () => {
           showTaskBanner(`✓ ${st.message || 'Transcription complete!'}`, 100, 'ready');
           setTimeout(() => { if (!currentStemStatus?.in_progress) hideTaskBanner(); }, 4000);
           if (textareaEl && st.text) {
+            window._modalLyricsFromAsr = true;
             textareaEl.value = st.text;
             textareaEl.dispatchEvent(new Event('input'));
           }
