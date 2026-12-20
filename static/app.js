@@ -3174,3 +3174,246 @@ modalDeepAlignBtn?.addEventListener('click', async () => {
     modalDeepAlignBtn.disabled = false;
   }
 });
+
+// ==========================================
+// Batch Stem Manager Modal
+// ==========================================
+const batchModal = document.getElementById('batch-stems-modal');
+const batchSongList = document.getElementById('batch-song-list');
+const batchSummaryStats = document.getElementById('batch-summary-stats');
+const batchSearchInput = document.getElementById('batch-search-input');
+const batchSelectedMeta = document.getElementById('batch-selected-meta');
+const batchStartBtn = document.getElementById('btn-batch-start');
+const batchProgressPanel = document.getElementById('batch-progress-panel');
+const batchProgressTitle = document.getElementById('batch-progress-title');
+const batchCurrentBar = document.getElementById('batch-current-bar');
+const batchProgressMeta = document.getElementById('batch-progress-meta');
+
+let batchFilter = 'no_stems';
+let batchSelectedIds = new Set();
+let batchStatus = null;
+let batchPollTimer = null;
+
+function fmtBatchDur(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+function getBatchVisibleSongs() {
+  const q = (batchSearchInput?.value || '').trim().toLowerCase();
+  return (librarySongs || []).filter(s => {
+    if (batchFilter === 'no_stems' && s.has_stems) return false;
+    if (batchFilter === 'done' && !s.has_stems) return false;
+    if (batchFilter === 'favorites' && !s.is_favorite) return false;
+    if (q) {
+      const hay = `${s.title || ''} ${s.artist || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function updateBatchSelectedMeta() {
+  let estSec = 0;
+  const byId = new Map((librarySongs || []).map(s => [s.song_id, s]));
+  batchSelectedIds.forEach(id => {
+    const s = byId.get(id);
+    if (s) estSec += (Number(s.duration) || 240) * 1.15;
+  });
+  const count = batchSelectedIds.size;
+  if (batchSelectedMeta) {
+    batchSelectedMeta.textContent = count > 0
+      ? `${count} selected · ~${fmtBatchDur(estSec)} est.`
+      : '0 selected';
+  }
+  if (batchStartBtn) {
+    batchStartBtn.disabled = count === 0;
+    batchStartBtn.textContent = batchStatus?.running
+      ? `➕ Add ${count} to Queue`
+      : `🚀 Start Batch (${count})`;
+  }
+}
+
+function renderBatchSongList() {
+  if (!batchSongList) return;
+  const total = (librarySongs || []).length;
+  const withStems = (librarySongs || []).filter(s => s.has_stems).length;
+  if (batchSummaryStats) {
+    batchSummaryStats.textContent = `${withStems} / ${total} songs have stems · ${total - withStems} remaining`;
+  }
+
+  const runningId = batchStatus?.current_song_id;
+  const queuedSet = new Set(batchStatus?.queued_ids || []);
+  const failedMap = new Map((batchStatus?.failed || []).map(x => [x.song_id, x.error]));
+
+  const visible = getBatchVisibleSongs();
+  if (!visible.length) {
+    batchSongList.innerHTML = '<div style="padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">No songs match this filter.</div>';
+    updateBatchSelectedMeta();
+    return;
+  }
+
+  batchSongList.innerHTML = visible.map(s => {
+    const checked = batchSelectedIds.has(s.song_id);
+    const isRunning = runningId === s.song_id;
+    const isQueued = queuedSet.has(s.song_id);
+    const err = failedMap.get(s.song_id);
+    let badge = '<span style="color: var(--text-muted);">No stems</span>';
+    if (isRunning) badge = `<span style="color: #38bdf8; font-weight: 700;">⏳ ${batchStatus.current_progress || 0}%</span>`;
+    else if (isQueued) badge = '<span style="color: #fbbf24;">🕒 Queued</span>';
+    else if (s.has_stems) badge = '<span style="color: #34d399;">✅ Stems</span>';
+    else if (err) badge = `<span style="color: #f87171;" title="${String(err).replace(/"/g, '&quot;')}">❌ Failed</span>`;
+
+    const star = s.is_favorite ? '★ ' : '';
+    const title = String(s.title || s.filename || s.song_id).replace(/</g, '&lt;');
+    const artist = String(s.artist || '').replace(/</g, '&lt;');
+    return `<label class="batch-song-row ${isRunning ? 'is-running' : ''}" data-batch-id="${s.song_id}">
+      <input type="checkbox" ${checked ? 'checked' : ''} data-batch-cb="${s.song_id}" style="cursor: pointer;">
+      <div style="min-width: 0;">
+        <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600;">${star}${title}</div>
+        <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.74rem; color: var(--text-muted);">${artist}</div>
+      </div>
+      <div style="text-align: right; font-family: var(--font-mono); font-size: 0.76rem; color: var(--text-muted);">${fmtBatchDur(s.duration)}</div>
+      <div style="text-align: right; font-size: 0.74rem;">${badge}</div>
+    </label>`;
+  }).join('');
+
+  batchSongList.querySelectorAll('[data-batch-cb]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const id = cb.getAttribute('data-batch-cb');
+      if (cb.checked) batchSelectedIds.add(id);
+      else batchSelectedIds.delete(id);
+      updateBatchSelectedMeta();
+    });
+  });
+
+  updateBatchSelectedMeta();
+}
+
+function updateBatchProgressUI(st) {
+  batchStatus = st;
+  if (!batchProgressPanel) return;
+  if (st.running) {
+    batchProgressPanel.style.display = 'block';
+    const done = st.done_count || 0;
+    const total = st.total || 0;
+    const pct = st.current_progress || 0;
+    const eta = st.current_eta ? ` · ETA ${st.current_eta}` : '';
+    if (batchProgressTitle) {
+      batchProgressTitle.textContent = `Running ${Math.min(done + 1, total)}/${total}: ${st.current_title || 'Preparing...'}`;
+    }
+    if (batchCurrentBar) {
+      batchCurrentBar.style.backgroundColor = '';
+      batchCurrentBar.style.width = `${Math.max(3, pct)}%`;
+    }
+    if (batchProgressMeta) {
+      batchProgressMeta.textContent = `${st.current_stage || 'Separating...'} — ${pct}%${eta} · ${st.queued_ids?.length || 0} more queued${st.cancel_requested ? ' (stopping after current)' : ''}`;
+    }
+  } else if (st.total > 0 && st.done_count >= st.total) {
+    batchProgressPanel.style.display = 'block';
+    if (batchProgressTitle) {
+      batchProgressTitle.textContent = `✅ Batch complete (${st.completed_ids?.length || 0} succeeded, ${st.failed?.length || 0} failed)`;
+    }
+    if (batchCurrentBar) {
+      batchCurrentBar.style.backgroundColor = '#34d399';
+      batchCurrentBar.style.width = '100%';
+    }
+    if (batchProgressMeta) batchProgressMeta.textContent = 'All queued songs finished.';
+  } else {
+    batchProgressPanel.style.display = 'none';
+  }
+}
+
+async function pollBatchStatus() {
+  if (batchPollTimer) { clearTimeout(batchPollTimer); batchPollTimer = null; }
+  try {
+    const res = await fetch('/api/stems/batch/status');
+    if (!res.ok) return;
+    const st = await res.json();
+    const prevDone = batchStatus?.done_count ?? -1;
+    updateBatchProgressUI(st);
+    if (st.done_count !== prevDone && typeof loadLibraryList === 'function') {
+      await loadLibraryList();
+    }
+    if (batchModal?.classList.contains('open')) {
+      renderBatchSongList();
+    }
+    if (st.running) {
+      batchPollTimer = setTimeout(pollBatchStatus, 2000);
+    }
+  } catch (e) {
+    console.warn('Batch status poll failed:', e);
+  }
+}
+
+document.getElementById('btn-open-batch-stems')?.addEventListener('click', async () => {
+  batchModal?.classList.add('open');
+  if (typeof loadLibraryList === 'function') await loadLibraryList();
+  renderBatchSongList();
+  pollBatchStatus();
+});
+['batch-modal-close', 'btn-batch-close-footer'].forEach(id => {
+  document.getElementById(id)?.addEventListener('click', () => batchModal?.classList.remove('open'));
+});
+batchModal?.addEventListener('click', (e) => {
+  if (e.target === batchModal) batchModal.classList.remove('open');
+});
+batchSearchInput?.addEventListener('input', renderBatchSongList);
+document.querySelectorAll('[data-batch-filter]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    batchFilter = btn.getAttribute('data-batch-filter') || 'no_stems';
+    document.querySelectorAll('[data-batch-filter]').forEach(b => b.classList.toggle('active', b === btn));
+    renderBatchSongList();
+  });
+});
+document.getElementById('btn-batch-select-20')?.addEventListener('click', () => {
+  batchSelectedIds.clear();
+  getBatchVisibleSongs().slice(0, 20).forEach(s => batchSelectedIds.add(s.song_id));
+  renderBatchSongList();
+});
+document.getElementById('btn-batch-select-40')?.addEventListener('click', () => {
+  batchSelectedIds.clear();
+  getBatchVisibleSongs().slice(0, 40).forEach(s => batchSelectedIds.add(s.song_id));
+  renderBatchSongList();
+});
+document.getElementById('btn-batch-select-all')?.addEventListener('click', () => {
+  getBatchVisibleSongs().forEach(s => batchSelectedIds.add(s.song_id));
+  renderBatchSongList();
+});
+document.getElementById('btn-batch-clear')?.addEventListener('click', () => {
+  batchSelectedIds.clear();
+  renderBatchSongList();
+});
+batchStartBtn?.addEventListener('click', async () => {
+  const ids = Array.from(batchSelectedIds);
+  if (!ids.length) return;
+  try {
+    const res = await fetch('/api/stems/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ song_ids: ids, force: false }),
+    });
+    const st = await res.json();
+    if (!res.ok) throw new Error(st.detail || 'Failed to start batch');
+    batchSelectedIds.clear();
+    updateBatchProgressUI(st);
+    renderBatchSongList();
+    pollBatchStatus();
+  } catch (e) {
+    alert('Batch start failed: ' + e.message);
+  }
+});
+document.getElementById('btn-batch-cancel')?.addEventListener('click', async () => {
+  try {
+    const res = await fetch('/api/stems/batch/cancel', { method: 'POST' });
+    const st = await res.json();
+    updateBatchProgressUI(st);
+    renderBatchSongList();
+  } catch (e) {
+    console.warn('Batch cancel failed:', e);
+  }
+});

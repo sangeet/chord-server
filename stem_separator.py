@@ -336,6 +336,132 @@ def delete_song_stems(song_id: str) -> None:
         _jobs.pop(song_id, None)
 
 
+# ==========================================
+# Sequential Batch Separation Queue
+# ==========================================
+_batch_lock = threading.Lock()
+_batch_state: Dict = {
+    "running": False,
+    "cancel_requested": False,
+    "current_song_id": None,
+    "queued_ids": [],
+    "completed_ids": [],
+    "failed": [],
+    "total": 0,
+    "started_at": None,
+}
+_batch_thread: Optional[threading.Thread] = None
+
+
+def _run_batch_worker() -> None:
+    global _batch_thread
+    while True:
+        with _batch_lock:
+            if _batch_state["cancel_requested"] or not _batch_state["queued_ids"]:
+                _batch_state["running"] = False
+                _batch_state["current_song_id"] = None
+                _batch_state["queued_ids"] = []
+                _batch_thread = None
+                return
+            next_id = _batch_state["queued_ids"].pop(0)
+            _batch_state["current_song_id"] = next_id
+
+        try:
+            st = get_stem_status(next_id)
+            if not st["available"]:
+                separate_song_stems(next_id, force=False)
+            with _batch_lock:
+                _batch_state["completed_ids"].append(next_id)
+        except Exception as e:
+            print(f"❌ Batch stem separation failed for {next_id}: {e}")
+            with _batch_lock:
+                _batch_state["failed"].append({"song_id": next_id, "error": str(e)})
+        finally:
+            with _batch_lock:
+                _batch_state["current_song_id"] = None
+
+
+def enqueue_batch(song_ids, force: bool = False) -> Dict:
+    """Add song IDs to the sequential background stem-separation queue."""
+    global _batch_thread
+    clean_ids = []
+    seen = set()
+    for sid in song_ids or []:
+        sid = str(sid).strip()
+        if not sid or sid in seen:
+            continue
+        seen.add(sid)
+        if not force and get_stem_status(sid)["available"]:
+            continue
+        if _find_source_audio(sid):
+            clean_ids.append(sid)
+
+    with _batch_lock:
+        if _batch_state["running"]:
+            existing = set(_batch_state["queued_ids"])
+            if _batch_state["current_song_id"]:
+                existing.add(_batch_state["current_song_id"])
+            added = [s for s in clean_ids if s not in existing]
+            _batch_state["queued_ids"].extend(added)
+            _batch_state["total"] += len(added)
+            _batch_state["cancel_requested"] = False
+        else:
+            _batch_state.update({
+                "running": bool(clean_ids),
+                "cancel_requested": False,
+                "current_song_id": None,
+                "queued_ids": list(clean_ids),
+                "completed_ids": [],
+                "failed": [],
+                "total": len(clean_ids),
+                "started_at": time.time() if clean_ids else None,
+            })
+            if clean_ids:
+                _batch_thread = threading.Thread(target=_run_batch_worker, daemon=True, name="stems-batch")
+                _batch_thread.start()
+
+    return get_batch_status()
+
+
+def cancel_batch() -> Dict:
+    """Stop after the currently running song finishes and clear the remaining queue."""
+    with _batch_lock:
+        _batch_state["cancel_requested"] = True
+        _batch_state["queued_ids"] = []
+    return get_batch_status()
+
+
+def get_batch_status() -> Dict:
+    with _batch_lock:
+        st = {
+            "running": _batch_state["running"],
+            "cancel_requested": _batch_state["cancel_requested"],
+            "current_song_id": _batch_state["current_song_id"],
+            "queued_ids": list(_batch_state["queued_ids"]),
+            "completed_ids": list(_batch_state["completed_ids"]),
+            "failed": list(_batch_state["failed"]),
+            "total": _batch_state["total"],
+            "done_count": len(_batch_state["completed_ids"]) + len(_batch_state["failed"]),
+            "started_at": _batch_state["started_at"],
+        }
+
+    cur_id = st["current_song_id"]
+    if cur_id:
+        cur_job = get_stem_status(cur_id)
+        song_data = lm.get_cached_song(cur_id) or {}
+        st["current_title"] = (song_data.get("metadata") or {}).get("title") or cur_id
+        st["current_progress"] = cur_job.get("progress", 0)
+        st["current_stage"] = cur_job.get("stage", "Separating...")
+        st["current_eta"] = cur_job.get("eta")
+    else:
+        st["current_title"] = None
+        st["current_progress"] = 0
+        st["current_stage"] = None
+        st["current_eta"] = None
+
+    return st
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 5 and sys.argv[1] == "--worker":
         _run_separation_worker(sys.argv[2], sys.argv[3], sys.argv[4])

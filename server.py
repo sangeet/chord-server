@@ -217,6 +217,25 @@ async def stream_song_stem(song_id: str, stem: str):
         raise HTTPException(status_code=404, detail=f"{stem} stem not generated yet")
     return FileResponse(stem_path, media_type="audio/ogg; codecs=opus")
 
+@app.get("/api/stems/batch/status")
+async def get_batch_stems_status():
+    """Return status of the sequential background stem-separation batch queue."""
+    return JSONResponse(stem_separator.get_batch_status())
+
+@app.post("/api/stems/batch")
+async def start_batch_stems(payload: dict = Body(...)):
+    """Enqueue multiple song IDs for sequential stem separation."""
+    song_ids = (payload or {}).get("song_ids") or []
+    force = bool((payload or {}).get("force", False))
+    if not isinstance(song_ids, list) or not song_ids:
+        raise HTTPException(status_code=400, detail="Provide a non-empty 'song_ids' list")
+    return JSONResponse(stem_separator.enqueue_batch(song_ids, force=force))
+
+@app.post("/api/stems/batch/cancel")
+async def cancel_batch_stems():
+    """Cancel remaining queued batch songs (finishes current song cleanly)."""
+    return JSONResponse(stem_separator.cancel_batch())
+
 @app.post("/api/songs/{song_id}/update")
 async def update_song_endpoint(song_id: str, payload: dict = Body(...)):
     """Save user edits (lyrics, custom chord modifications) back to the song's JSON file."""

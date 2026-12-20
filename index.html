@@ -146,6 +146,9 @@
                 <button class="more-menu-item" id="btn-separate-stems" title="Separate Vocals & Background (MDX-Net ONNX)">
                   <span id="stems-icon">🎚️</span> <span id="stems-btn-text">Separate Stems</span>
                 </button>
+                <button class="more-menu-item" id="btn-open-batch-stems" title="Select 30–40 songs and batch separate stems in the background">
+                  <span>📦</span> <span>Batch Stem Manager</span>
+                </button>
                 <button class="more-menu-item" id="btn-shift-lyrics-open" title="Anchor first lyric to current time or shift all timestamps">
                   <span>⏱️</span> <span>Shift / Anchor Lyrics</span>
                 </button>
@@ -430,6 +433,64 @@ e.g.
       <path d="M8.3 5v14l11.4-7z"/>
     </svg>
   </button>
+</div>
+
+<!-- Batch Stem Manager Modal -->
+<div class="shift-modal-backdrop" id="batch-stems-modal">
+  <div class="batch-modal-card">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+      <div>
+        <strong style="font-size: 1.05rem;">📦 Batch Stem Manager</strong>
+        <div id="batch-summary-stats" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">Loading library...</div>
+      </div>
+      <button class="btn-micro" id="batch-modal-close" style="padding: 3px 9px;">✕</button>
+    </div>
+
+    <!-- Live Batch Queue Banner -->
+    <div id="batch-progress-panel" style="display: none; padding: 0.65rem 0.8rem; border-radius: 8px; border: 1px solid rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.08);">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem;">
+        <span id="batch-progress-title" style="font-size: 0.82rem; font-weight: 600; color: #7dd3fc;"></span>
+        <button class="btn-micro" id="btn-batch-cancel" style="font-size: 0.72rem; color: #fca5a5; border-color: rgba(248, 113, 113, 0.4);">Stop After Current</button>
+      </div>
+      <div class="progress-bar-container" style="height: 6px; margin-bottom: 0.3rem;">
+        <div class="progress-bar" id="batch-current-bar" style="width: 0%;"></div>
+      </div>
+      <div id="batch-progress-meta" style="font-size: 0.74rem; color: var(--text-muted);"></div>
+    </div>
+
+    <!-- Filter & Search Controls -->
+    <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+      <div style="display: inline-flex; gap: 0.25rem; flex-wrap: wrap;">
+        <button class="btn-micro active" data-batch-filter="no_stems">No Stems</button>
+        <button class="btn-micro" data-batch-filter="favorites">Favorites</button>
+        <button class="btn-micro" data-batch-filter="done">Done</button>
+        <button class="btn-micro" data-batch-filter="all">All</button>
+      </div>
+      <input type="text" id="batch-search-input" placeholder="Filter title or artist..." style="flex: 1 1 160px; max-width: 240px; padding: 0.32rem 0.55rem; border-radius: 6px; border: 1px solid var(--border); background: rgba(0,0,0,0.25); color: var(--text); font-size: 0.8rem;">
+    </div>
+
+    <!-- Quick Select Row -->
+    <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+      <div style="display: inline-flex; gap: 0.3rem; flex-wrap: wrap;">
+        <button class="btn-micro" id="btn-batch-select-20">Select 20</button>
+        <button class="btn-micro" id="btn-batch-select-40">Select 40</button>
+        <button class="btn-micro" id="btn-batch-select-all">Select Visible</button>
+        <button class="btn-micro" id="btn-batch-clear">Clear</button>
+      </div>
+      <span id="batch-selected-meta" style="font-size: 0.78rem; color: var(--text-muted);">0 selected</span>
+    </div>
+
+    <!-- Scrollable Song List -->
+    <div id="batch-song-list" class="batch-song-list"></div>
+
+    <!-- Footer -->
+    <div style="display: flex; justify-content: flex-end; gap: 0.5rem; border-top: 1px solid var(--border); padding-top: 0.7rem;">
+      <button class="btn-micro" id="btn-batch-close-footer" style="padding: 0.42rem 0.85rem;">Close</button>
+      <button class="btn btn-primary" id="btn-batch-start" disabled style="background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 700; padding: 0.42rem 1.05rem; border-radius: 7px; cursor: pointer;">
+        🚀 Start Batch Separation
+      </button>
+    </div>
+  </div>
 </div>
 
 <!-- Shift / Anchor All Lyrics Modal -->
