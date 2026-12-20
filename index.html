@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261221l">
+  <link rel="stylesheet" href="/static/style.css?v=20261221m">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -22,9 +22,9 @@
           <button class="filter-chip" data-filter="youtube" id="tab-youtube">▶ YT (<span id="yt-count">0</span>)</button>
         </div>
         <div class="sidebar-sub-chips" id="library-subfilter-tabs">
-          <button class="subfilter-chip" data-toggle="lyrics" id="subtab-lyrics" aria-pressed="false" title="Toggle: show only songs with lyrics">🎵 Lyrics (<span id="sub-lyrics-count">0</span>)</button>
+          <button class="subfilter-chip" data-toggle="lyrics" id="subtab-lyrics" aria-pressed="false" title="Toggle: show only songs with lyrics">Lyrics (<span id="sub-lyrics-count">0</span>)</button>
           <button class="subfilter-chip" data-toggle="nolyrics" id="subtab-nolyrics" aria-pressed="false" title="Toggle: show only songs without lyrics">No Lyrics (<span id="sub-nolyrics-count">0</span>)</button>
-          <button class="subfilter-chip" data-toggle="stems" id="subtab-stems" aria-pressed="false" title="Toggle: show only songs with separated stems">🎚️ Stems (<span id="sub-stems-count">0</span>)</button>
+          <button class="subfilter-chip" data-toggle="stems" id="subtab-stems" aria-pressed="false" title="Toggle: show only songs with separated vocals">Vocals (<span id="sub-stems-count">0</span>)</button>
         </div>
       </div>
       <div class="sidebar-song-scroll" id="song-list">
@@ -107,8 +107,8 @@
                 <span id="syncedlyrics-icon">🎵</span> <span id="syncedlyrics-btn-text">Lyrics</span>
               </button>
               <div class="more-menu-wrap" id="align-menu-wrap">
-                <button class="btn-micro" id="btn-neural-align" title="Alignment status & actions">
-                  <span id="neural-align-icon">🧠</span> <span id="neural-align-btn-text">Align</span>
+                <button class="btn-micro" id="btn-neural-align" title="Lyric alignment status &amp; versions">
+                  <span id="neural-align-icon">🧠</span> <span id="neural-align-btn-text">Lyrics Align</span>
                 </button>
                 <div class="more-menu-dropdown" id="align-menu-dropdown" style="min-width: 340px; padding: 0.45rem;">
                   <div id="align-status-detail" style="padding: 0.4rem 0.55rem 0.55rem; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; border-bottom: 1px solid var(--border); margin-bottom: 0.35rem;">
@@ -411,8 +411,8 @@ e.g.
                 <option value="0.6b">Compact 0.6B (~1.6 GB · faster)</option>
                 <option value="1.7b">Accurate 1.7B (~4.1 GB · better)</option>
               </select>
-              <button type="button" class="btn btn-secondary" id="btn-asr-separate-stems" style="font-size: 0.76rem; padding: 0.28rem 0.7rem; height: 30px; font-weight: 600; white-space: nowrap;" title="Separate vocals & instrumental first for noticeably better transcription accuracy">
-                Separate Stems
+              <button type="button" class="btn btn-secondary" id="btn-asr-separate-stems" style="font-size: 0.76rem; padding: 0.28rem 0.7rem; height: 30px; font-weight: 600; white-space: nowrap;" title="Separate vocals &amp; background first for noticeably better transcription accuracy">
+                Separate Vocals
               </button>
               <button type="button" class="btn btn-secondary" id="btn-asr-transcribe" style="font-size: 0.76rem; padding: 0.28rem 0.7rem; height: 30px; font-weight: 600; white-space: nowrap;">
                 Transcribe Audio
@@ -425,22 +425,6 @@ e.g.
         </div>
 
         <div id="search-lyric-status" style="display: none; padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 0.85rem;"></div>
-
-        <!-- Timing Offset & Snap to Playhead Toolbar (shown only for LRC lyrics) -->
-        <div id="lrc-offset-toolbar" style="display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; background: rgba(0,0,0,0.3); border: 1px solid var(--card-border); border-radius: 6px; padding: 0.45rem 0.75rem;">
-          <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">
-            <span>⏱️ Intro / Timing Offset:</span>
-          </div>
-          <div style="display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap;">
-            <button type="button" class="btn btn-secondary" id="shift-lyrics-minus-2" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">-2s</button>
-            <button type="button" class="btn btn-secondary" id="shift-lyrics-minus-half" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">-0.5s</button>
-            <button type="button" class="btn btn-secondary" id="shift-lyrics-plus-half" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">+0.5s</button>
-            <button type="button" class="btn btn-secondary" id="shift-lyrics-plus-2" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">+2s</button>
-            <button type="button" class="btn btn-secondary" id="btn-snap-playhead" style="font-size: 0.75rem; padding: 0.25rem 0.65rem; background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; font-weight: 600;" title="Shift all timestamps so line 1 starts at the current audio playback position">
-              🎯 Snap 1st Line to Playhead
-            </button>
-          </div>
-        </div>
 
         <!-- Live Format Detection & Recommended Alignment Banner -->
         <div id="lyrics-format-banner" style="display: none; padding: 0.55rem 0.8rem; border-radius: 7px; font-size: 0.81rem; line-height: 1.4; border: 1px solid var(--card-border);"></div>
@@ -587,6 +571,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261221l" defer></script>
+<script src="/static/app.js?v=20261221m" defer></script>
 </body>
 </html>

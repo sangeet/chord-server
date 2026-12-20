@@ -577,9 +577,10 @@ function renderSongList(songs) {
       <div class="song-item-m">
         <span class="song-badge key-badge">${formatChordAccidental(s.key || '--')}</span>
         ${s.is_youtube ? '<span class="song-badge" style="color:#f87171;">▶ YT</span>' : ''}
-        ${s.lyrics_align_method === 'global_mms_vocals' ? '<span class="song-badge" style="color:#a78bfa;" title="Global MMS_FA aligned (vocals stem)">✦ Deep</span>'
-          : s.lyrics_align_method === 'global_mms' ? '<span class="song-badge" style="color:#a78bfa;" title="Global MMS_FA aligned (full mix)">✦ Deep</span>'
-          : s.lyrics_neural_aligned ? '<span class="song-badge" style="color:#34d399;" title="Neurallly aligned (MMS_FA)">🧠 MMS</span>'
+        ${s.lyrics_align_method === 'global_mms_vocals' ? '<span class="song-badge" title="Deep aligned (separated vocals)">Deep</span>'
+          : s.lyrics_align_method === 'global_mms' ? '<span class="song-badge" title="Deep aligned (full mix)">Deep</span>'
+          : (s.lyrics_align_method || '').includes('qwen_asr') ? '<span class="song-badge" title="Offline transcribed + aligned">ASR</span>'
+          : s.lyrics_neural_aligned ? '<span class="song-badge" title="Lyrics aligned to music">Aligned</span>'
           : s.lyrics_aligned ? '<span class="song-badge" style="color:#fbbf24;" title="Heuristic LRC timestamps only">♪ LRC</span>'
           : s.has_lyrics ? '<span class="song-badge" style="color:#94a3b8;" title="Unaligned lyrics">♪ Text</span>'
           : ''}
@@ -639,10 +640,11 @@ function updateHeaderFavButton(isFav) {
   const favIcon = document.getElementById('header-fav-icon');
   const favText = document.getElementById('header-fav-text');
   if (!favBtn) return;
+  favBtn.classList.toggle('active', Boolean(isFav));
   if (isFav) {
     if (favIcon) favIcon.textContent = '★';
     if (favText) favText.textContent = 'Fav';
-    favBtn.style.color = '#f59e0b';
+    favBtn.style.color = '#fbbf24';
     favBtn.style.borderColor = '#f59e0b';
     favBtn.style.background = 'rgba(245, 158, 11, 0.22)';
   } else {
@@ -763,7 +765,7 @@ function loadSongIntoWorkspace(songData) {
       ? "Globally aligned via MMS_FA using isolated vocals stem"
       : "Globally aligned via MMS_FA using full mix";
   } else if (songData.lyrics_neural_aligned) {
-    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "MMS ✓";
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Lyrics Align ✓";
     if (neuralAlignIcon) neuralAlignIcon.textContent = "🧠";
     if (btnNeuralAlign) btnNeuralAlign.title = "Neurally aligned (LRC-anchored MMS_FA)";
   } else if (songData.lyrics_aligned) {
@@ -3223,7 +3225,7 @@ function updateStemProgressBanner(songId, status) {
   if (status.available && _stemWasInProgressFor === songId && !songHasAnyLyrics(currentSong) && !_stemBannerDismissedFor.has(songId)) {
     banner.classList.add('is-ready');
     banner.style.display = 'block';
-    textEl.textContent = 'Stems ready! Add lyrics now:';
+    textEl.textContent = 'Vocals separated! Add lyrics now:';
     if (barWrap) barWrap.style.display = 'none';
     if (actionsEl) actionsEl.style.display = 'inline-flex';
     if (dismissBtn) dismissBtn.style.display = 'inline-block';
@@ -4511,27 +4513,44 @@ async function refreshAsrModelsInfo() {
 
 function updateAsrHint() {
   if (!asrModelHint || !asrModelSelect) return;
-  const info = asrModelsCache.find(m => m.key === asrModelSelect.value);
+  const modelKey = asrModelSelect.value || '0.6b';
+  const info = asrModelsCache.find(m => m.key === modelKey);
   const hasStems = Boolean(currentStemStatus && currentStemStatus.available);
   if (asrSeparateStemsBtn) {
     if (hasStems) {
-      asrSeparateStemsBtn.textContent = '✓ Stems Ready';
+      asrSeparateStemsBtn.textContent = '✓ Vocals Ready';
       asrSeparateStemsBtn.disabled = true;
     } else if (!asrStemPollTimer) {
-      asrSeparateStemsBtn.textContent = 'Separate Stems';
+      asrSeparateStemsBtn.textContent = 'Separate Vocals';
       asrSeparateStemsBtn.disabled = false;
     }
   }
+  if (asrTranscribeBtn) {
+    const vkey = `asr_${modelKey}`;
+    const activeVer = currentSong ? _inferActiveLyricVersion(currentSong) : null;
+    const isAct = activeVer === vkey;
+    const isSav = isAct || Boolean(currentSong?.lyric_versions && currentSong.lyric_versions[vkey]);
+    if (isAct) {
+      asrTranscribeBtn.textContent = '✓ Active';
+      asrTranscribeBtn.disabled = true;
+    } else if (isSav) {
+      asrTranscribeBtn.textContent = '✓ Saved · Switch';
+      asrTranscribeBtn.disabled = false;
+    } else if (!asrPollTimer) {
+      asrTranscribeBtn.textContent = 'Transcribe & Align';
+      asrTranscribeBtn.disabled = false;
+    }
+  }
   const stemTip = hasStems
-    ? 'Isolated vocals stem is ready and will be used automatically.'
-    : 'Separating stems first will significantly improve transcription and alignment accuracy.';
+    ? 'Separated vocals are ready and will be used automatically.'
+    : 'Separating vocals first significantly improves transcription and alignment accuracy.';
   if (!info) {
     asrModelHint.textContent = stemTip;
     return;
   }
   const dlNote = info.cached
-    ? 'Ready locally (already downloaded).'
-    : `Not cached yet — clicking Transcribe will download ${info.size_label}.`;
+    ? 'Model ready locally.'
+    : `Not downloaded yet — ${info.size_label} one-time download.`;
   asrModelHint.textContent = `${dlNote} ${info.note} ${stemTip}`;
 }
 
