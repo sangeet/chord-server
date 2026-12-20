@@ -4216,9 +4216,11 @@ applyVolumeUI(false);
 // ==========================================
 const asrModelSelect = document.getElementById('asr-model-select');
 const asrTranscribeBtn = document.getElementById('btn-asr-transcribe');
+const asrSeparateStemsBtn = document.getElementById('btn-asr-separate-stems');
 const asrModelHint = document.getElementById('asr-model-hint');
 let asrModelsCache = [];
 let asrPollTimer = null;
+let asrStemPollTimer = null;
 
 async function refreshAsrModelsInfo() {
   if (!asrModelSelect) return;
@@ -4240,12 +4242,76 @@ async function refreshAsrModelsInfo() {
 function updateAsrHint() {
   if (!asrModelHint || !asrModelSelect) return;
   const info = asrModelsCache.find(m => m.key === asrModelSelect.value);
-  if (!info) return;
+  const hasStems = Boolean(currentStemStatus && currentStemStatus.available);
+  if (asrSeparateStemsBtn) {
+    if (hasStems) {
+      asrSeparateStemsBtn.textContent = '✓ Stems Ready';
+      asrSeparateStemsBtn.disabled = true;
+    } else if (!asrStemPollTimer) {
+      asrSeparateStemsBtn.textContent = 'Separate Stems';
+      asrSeparateStemsBtn.disabled = false;
+    }
+  }
+  const stemTip = hasStems
+    ? 'Isolated vocals stem is ready and will be used automatically.'
+    : 'Separating stems first will significantly improve transcription and alignment accuracy.';
+  if (!info) {
+    asrModelHint.textContent = stemTip;
+    return;
+  }
   const dlNote = info.cached
     ? 'Ready locally (already downloaded).'
     : `Not cached yet — clicking Transcribe will download ${info.size_label}.`;
-  asrModelHint.textContent = `${dlNote} ${info.note} Uses vocals stem when available and romanizes Hindi to Hinglish.`;
+  asrModelHint.textContent = `${dlNote} ${info.note} ${stemTip}`;
 }
+
+asrSeparateStemsBtn?.addEventListener('click', async () => {
+  if (!currentSong?.song_id) return;
+  const songId = currentSong.song_id;
+  asrSeparateStemsBtn.disabled = true;
+  asrSeparateStemsBtn.textContent = 'Starting...';
+  const statusEl = document.getElementById('search-lyric-status');
+  if (statusEl) {
+    statusEl.style.display = 'block';
+    statusEl.textContent = 'Starting vocal stem separation (improves transcription accuracy)...';
+  }
+  try {
+    const res = await fetch(`/api/songs/${songId}/stems/separate`, { method: 'POST' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to start stem separation');
+    }
+    if (asrStemPollTimer) clearInterval(asrStemPollTimer);
+    asrStemPollTimer = setInterval(async () => {
+      try {
+        const sRes = await fetch(`/api/songs/${songId}/stems`);
+        const st = await sRes.json();
+        if (st.available) {
+          clearInterval(asrStemPollTimer);
+          asrStemPollTimer = null;
+          currentStemStatus = st;
+          if (typeof setStemButtonsUI === 'function') setStemButtonsUI(st);
+          updateAsrHint();
+          if (statusEl) statusEl.textContent = 'Vocals stem ready! Click Transcribe Audio for better accuracy.';
+        } else if (st.status === 'running') {
+          const pct = typeof st.progress === 'number' ? ` ${Math.round(st.progress)}%` : '';
+          asrSeparateStemsBtn.textContent = `Separating${pct}`;
+          if (statusEl) statusEl.textContent = st.message || `Separating stems${pct}...`;
+        } else if (st.status === 'error') {
+          clearInterval(asrStemPollTimer);
+          asrStemPollTimer = null;
+          asrSeparateStemsBtn.disabled = false;
+          asrSeparateStemsBtn.textContent = 'Separate Stems';
+          if (statusEl) statusEl.textContent = `Stem separation error: ${st.error || 'Unknown error'}`;
+        }
+      } catch (_) {}
+    }, 2000);
+  } catch (err) {
+    asrSeparateStemsBtn.disabled = false;
+    asrSeparateStemsBtn.textContent = 'Separate Stems';
+    if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+  }
+});
 
 asrModelSelect?.addEventListener('change', updateAsrHint);
 document.getElementById('btn-fetch-syncedlyrics')?.addEventListener('click', refreshAsrModelsInfo);

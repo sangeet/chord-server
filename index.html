@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261221d">
+  <link rel="stylesheet" href="/static/style.css?v=20261221e">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -400,6 +400,9 @@ e.g.
                 <option value="0.6b">Compact 0.6B (~1.6 GB · faster)</option>
                 <option value="1.7b">Accurate 1.7B (~4.1 GB · better)</option>
               </select>
+              <button type="button" class="btn btn-secondary" id="btn-asr-separate-stems" style="font-size: 0.76rem; padding: 0.28rem 0.7rem; height: 30px; font-weight: 600; white-space: nowrap;" title="Separate vocals & instrumental first for noticeably better transcription accuracy">
+                Separate Stems
+              </button>
               <button type="button" class="btn btn-secondary" id="btn-asr-transcribe" style="font-size: 0.76rem; padding: 0.28rem 0.7rem; height: 30px; font-weight: 600; white-space: nowrap;">
                 Transcribe Audio
               </button>
@@ -561,6 +564,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261221d" defer></script>
+<script src="/static/app.js?v=20261221e" defer></script>
 </body>
 </html>
