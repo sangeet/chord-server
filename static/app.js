@@ -2491,7 +2491,23 @@ function triggerCleanPrint() {
   setTimeout(() => { document.title = prevTitle; }, 500);
 }
 document.getElementById('btn-print')?.addEventListener('click', triggerCleanPrint);
-document.getElementById('btn-download-pdf')?.addEventListener('click', triggerCleanPrint);
+document.getElementById('btn-download-pdf')?.addEventListener('click', () => {
+  if (!currentSong || !currentSong.song_id) return;
+  const params = new URLSearchParams({
+    transpose: String(currentTranspose || 0),
+    mode: currentAccidentalMode === 'sharp' ? 'sharp' : 'flat',
+    simplify: String(Boolean(simplifyChordsMode)),
+  });
+  const url = `/api/songs/${encodeURIComponent(currentSong.song_id)}/pdf?${params.toString()}`;
+  const a = document.createElement('a');
+  a.href = url;
+  const t = currentSong?.metadata?.title || currentSong?.filename || 'chord-sheet';
+  const ar = currentSong?.metadata?.artist;
+  a.download = `${ar && ar !== 'Unknown Artist' ? `${t} - ${ar}` : t}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
 
 // Theme Toggle
 document.getElementById('btn-theme')?.addEventListener('click', () => {

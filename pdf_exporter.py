@@ -1,0 +1,233 @@
+"""
+Direct vector PDF exporter for Offline Chord Finder.
+Generates a clean, compact, chord-over-lyric A4 PDF with no UI chrome,
+respecting live transpose, flat/sharp accidental mode, and simplify toggle.
+"""
+
+import io
+import re
+from typing import Dict, List
+
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.pdfgen import canvas
+
+SEMITONES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+SEMITONES_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
+FLAT_TO_SHARP = {'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#'}
+
+
+def _simplify_chord(chord: str) -> str:
+    if not chord or chord == '--':
+        return chord
+    parts = chord.split('/')
+    out = []
+    for idx, part in enumerate(parts):
+        if idx > 0:
+            out.append(part)
+            continue
+        m = re.match(r'^([A-G][b#]?)(.*)$', part)
+        if not m:
+            out.append(part)
+            continue
+        root, q = m.group(1), m.group(2)
+        is_min = q.startswith('m') and not q.startswith('maj')
+        out.append(f"{root}m" if is_min else root)
+    return '/'.join(out)
+
+
+def format_chord(chord: str, transpose: int = 0, mode: str = 'flat', simplify: bool = False) -> str:
+    if not chord or chord == '--':
+        return chord or ''
+    scale = SEMITONES_FLAT if mode == 'flat' else SEMITONES_SHARP
+    parts = []
+    for p in chord.split('/'):
+        m = re.match(r'^([A-G][b#]?)(.*)$', p)
+        if not m:
+            parts.append(p)
+            continue
+        root, qual = m.group(1), m.group(2)
+        root = FLAT_TO_SHARP.get(root, root)
+        if root not in SEMITONES_SHARP:
+            parts.append(p)
+            continue
+        new_idx = (SEMITONES_SHARP.index(root) + transpose) % 12
+        parts.append(scale[new_idx] + qual)
+    res = '/'.join(parts)
+    return _simplify_chord(res) if simplify else res
+
+
+def _chunk_bars_into_lines(bars: List[Dict], max_bars_per_line: int = 4) -> List[List[Dict]]:
+    """Group consecutive bars into clean readable lines (matching Sheet view flow)."""
+    lines: List[List[Dict]] = []
+    cur: List[Dict] = []
+    for b in bars:
+        has_chords = bool(b.get('chords'))
+        has_lyrics = bool((b.get('lyrics') or '').strip())
+        if not has_chords and not has_lyrics:
+            if cur:
+                lines.append(cur)
+                cur = []
+            continue
+        cur_has_lyrics = any((x.get('lyrics') or '').strip() for x in cur)
+        if cur and (cur_has_lyrics != has_lyrics or len(cur) >= max_bars_per_line):
+            lines.append(cur)
+            cur = []
+        cur.append(b)
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _safe_ascii(text: str) -> str:
+    """Keep built-in PDF Helvetica/Courier fonts safe when lyrics contain smart quotes etc."""
+    if not text:
+        return ''
+    return (
+        text.replace('\u2019', "'")
+        .replace('\u2018', "'")
+        .replace('\u201c', '"')
+        .replace('\u201d', '"')
+        .replace('\u2014', '-')
+        .replace('\u2013', '-')
+        .replace('\u2026', '...')
+    )
+
+
+def build_chord_sheet_pdf(
+    song_data: Dict,
+    transpose: int = 0,
+    mode: str = 'flat',
+    simplify: bool = False,
+) -> bytes:
+    """Build a compact, searchable vector A4 PDF for a song and return raw bytes."""
+    buf = io.BytesIO()
+    page_w, page_h = A4
+    margin_x = 14 * mm
+    margin_top = 14 * mm
+    margin_bottom = 14 * mm
+    usable_w = page_w - 2 * margin_x
+
+    c = canvas.Canvas(buf, pagesize=A4)
+    meta = song_data.get('metadata') or {}
+    title = _safe_ascii(str(meta.get('title') or song_data.get('filename') or 'Untitled'))
+    artist = _safe_ascii(str(meta.get('artist') or ''))
+    raw_key = song_data.get('key') or '--'
+    display_key = format_chord(raw_key, transpose=transpose, mode=mode, simplify=False)
+    c.setTitle(f"{title} - {artist}" if artist and artist != 'Unknown Artist' else title)
+
+    y = page_h - margin_top
+    page_num = 1
+
+    def draw_footer():
+        c.setFont('Helvetica', 8)
+        c.setFillColorRGB(0.45, 0.45, 0.45)
+        c.drawRightString(page_w - margin_x, 8 * mm, f"Page {page_num}")
+        c.setFillColorRGB(0, 0, 0)
+
+    def new_page():
+        nonlocal y, page_num
+        draw_footer()
+        c.showPage()
+        page_num += 1
+        y = page_h - margin_top
+
+    # Header block
+    c.setFont('Helvetica-Bold', 18)
+    c.setFillColorRGB(0.08, 0.08, 0.08)
+    c.drawString(margin_x, y - 2, title[:70])
+    y -= 20
+
+    sub_parts = []
+    if artist and artist != 'Unknown Artist':
+        sub_parts.append(f"by {artist}")
+    if display_key and display_key != '--':
+        tr_note = f" ({transpose:+d})" if transpose else ""
+        sub_parts.append(f"Key: {display_key}{tr_note}")
+    if simplify:
+        sub_parts.append("Simplified")
+    if sub_parts:
+        c.setFont('Helvetica', 10)
+        c.setFillColorRGB(0.32, 0.32, 0.32)
+        c.drawString(margin_x, y, "   |   ".join(sub_parts)[:100])
+        y -= 10
+
+    # Thin divider
+    c.setStrokeColorRGB(0.75, 0.75, 0.75)
+    c.setLineWidth(0.7)
+    c.line(margin_x, y, page_w - margin_x, y)
+    y -= 14
+
+    bars = song_data.get('bars') or []
+    lines = _chunk_bars_into_lines(bars, max_bars_per_line=4)
+    prev_has_lyrics = None
+
+    for bar_group in lines:
+        has_lyrics = any((b.get('lyrics') or '').strip() for b in bar_group)
+        if prev_has_lyrics is not None and prev_has_lyrics != has_lyrics:
+            y -= 7
+        prev_has_lyrics = has_lyrics
+
+        if not has_lyrics:
+            # Chord-only line
+            if y < margin_bottom + 18:
+                new_page()
+            chord_tokens = []
+            for b in bar_group:
+                for ch in (b.get('chords') or []):
+                    chord_tokens.append(format_chord(ch, transpose=transpose, mode=mode, simplify=simplify))
+            if chord_tokens:
+                c.setFont('Courier-Bold', 10)
+                c.setFillColorRGB(0.05, 0.05, 0.05)
+                c.drawString(margin_x, y, "   ".join(chord_tokens)[:95])
+                y -= 14
+            continue
+
+        # Build aligned monospace chord-line + lyric-line pair
+        chord_line = ""
+        lyric_line = ""
+        for b in bar_group:
+            lyr = _safe_ascii((b.get('lyrics') or '').strip())
+            chs = [format_chord(ch, transpose=transpose, mode=mode, simplify=simplify) for ch in (b.get('chords') or [])]
+            ch_str = " ".join(chs)
+            if not lyr and not ch_str:
+                continue
+            col_w = max(len(lyr), len(ch_str)) + 2
+            chord_line += ch_str.ljust(col_w)
+            lyric_line += lyr.ljust(col_w)
+
+        chord_line = chord_line.rstrip()
+        lyric_line = lyric_line.rstrip()
+
+        # Simple column-safe wrap at max_chars so lines never clip off the page
+        max_chars = 88
+        pos = 0
+        total_len = max(len(chord_line), len(lyric_line), 1)
+        while pos < total_len:
+            end = min(total_len, pos + max_chars)
+            if end < total_len and len(lyric_line) > end:
+                sp = lyric_line.rfind(' ', pos, end)
+                if sp > pos + 20:
+                    end = sp + 1
+            c_seg = chord_line[pos:end].rstrip()
+            l_seg = lyric_line[pos:end].rstrip()
+            pos = end
+
+            needed_h = 26 if c_seg else 15
+            if y < margin_bottom + needed_h:
+                new_page()
+
+            if c_seg:
+                c.setFont('Courier-Bold', 9.5)
+                c.setFillColorRGB(0.05, 0.05, 0.05)
+                c.drawString(margin_x, y, c_seg)
+                y -= 11
+            if l_seg:
+                c.setFont('Courier', 9.5)
+                c.setFillColorRGB(0.15, 0.15, 0.15)
+                c.drawString(margin_x, y, l_seg)
+                y -= 14
+
+    draw_footer()
+    c.save()
+    return buf.getvalue()

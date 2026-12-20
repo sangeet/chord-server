@@ -14,7 +14,7 @@ import asyncio
 import threading
 from typing import Optional
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Body
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
@@ -183,6 +183,41 @@ async def stream_song_audio(song_id: str):
     if not audio_path or not os.path.exists(audio_path):
         raise HTTPException(status_code=404, detail="Audio file not found")
     return FileResponse(audio_path, media_type=media_type)
+
+@app.get("/api/songs/{song_id}/pdf")
+async def download_song_pdf(
+    song_id: str,
+    transpose: int = 0,
+    mode: str = "flat",
+    simplify: bool = False,
+):
+    """Generate and return a clean, downloadable chord-over-lyric A4 PDF."""
+    import re
+    import pdf_exporter
+
+    song_data = lm.get_cached_song(song_id)
+    if not song_data:
+        raise HTTPException(status_code=404, detail="Song not found in library")
+
+    pdf_bytes = pdf_exporter.build_chord_sheet_pdf(
+        song_data,
+        transpose=int(transpose),
+        mode="sharp" if mode == "sharp" else "flat",
+        simplify=bool(simplify),
+    )
+
+    meta = song_data.get("metadata") or {}
+    raw_name = str(meta.get("title") or song_data.get("filename") or song_id)
+    artist = str(meta.get("artist") or "")
+    if artist and artist != "Unknown Artist":
+        raw_name = f"{raw_name} - {artist}"
+    safe_name = re.sub(r'[^A-Za-z0-9._ -]+', '', raw_name).strip() or song_id
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}.pdf"'},
+    )
 
 @app.get("/api/songs/{song_id}/stems")
 async def get_song_stems_endpoint(song_id: str):
