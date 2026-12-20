@@ -82,6 +82,145 @@
       color: #0f172a;
     }
 
+    /* Sleek dark/light scrollbars (replaces ugly bright white OS scrollbar) */
+    html {
+      color-scheme: dark;
+    }
+    html, body, .sidebar-song-scroll, .batch-song-list, .more-menu-dropdown, textarea {
+      scrollbar-width: thin;
+      scrollbar-color: #334155 #111419;
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #111419;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 6px;
+      border: 2px solid #111419;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    body.light-theme,
+    body.light-theme .sidebar-song-scroll,
+    body.light-theme .batch-song-list,
+    body.light-theme .more-menu-dropdown,
+    body.light-theme textarea {
+      color-scheme: light;
+      scrollbar-color: #cbd5e1 #f1f5f9;
+    }
+    body.light-theme ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    body.light-theme ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border: 2px solid #f1f5f9;
+    }
+    body.light-theme ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Light-theme contrast fixes (Canvas mode, tabs, chord pills, badges) */
+    body.light-theme .tab-btn {
+      color: #475569;
+    }
+    body.light-theme .tab-btn:hover {
+      color: #0f172a;
+      background: rgba(0, 0, 0, 0.05);
+    }
+    body.light-theme .tab-btn.active {
+      color: #92400e !important;
+      background: #fef3c7 !important;
+      border-color: #f59e0b !important;
+      font-weight: 700;
+    }
+    body.light-theme .ug-chord-pill {
+      background: #fef3c7 !important;
+      border-color: #f59e0b !important;
+      color: #92400e !important;
+    }
+    body.light-theme .ug-chord-pill:hover {
+      background: #fde68a !important;
+    }
+    body.light-theme .ug-chord-pill.active-chord {
+      background: #f59e0b !important;
+      color: #0f172a !important;
+      border-color: #d97706 !important;
+    }
+    body.light-theme .btn-micro {
+      color: #1e293b;
+      border-color: #cbd5e1;
+      background: #f8fafc;
+    }
+    body.light-theme .btn-micro:hover:not(:disabled) {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+    body.light-theme .btn-micro.active {
+      background: #e0f2fe;
+      border-color: #0284c7;
+      color: #0369a1;
+    }
+    body.light-theme .filter-chip,
+    body.light-theme .subfilter-chip {
+      color: #334155;
+      border-color: #cbd5e1;
+      background: #ffffff;
+    }
+    body.light-theme .filter-chip.active,
+    body.light-theme .subfilter-chip.active {
+      background: #e0f2fe;
+      border-color: #0284c7;
+      color: #0369a1;
+    }
+    body.light-theme .badge-mini {
+      background: #e2e8f0;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+    body.light-theme .key-inline-pill {
+      color: #0369a1;
+      background: #e0f2fe;
+      border-color: #7dd3fc;
+    }
+    body.light-theme .save-indicator.saved {
+      color: #047857;
+      background: #d1fae5;
+      border-color: #6ee7b7;
+    }
+    body.light-theme .song-badge {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    body.light-theme .ug-word-dropzone,
+    body.light-theme .ug-empty-lyric-hint,
+    body.light-theme [data-placeholder],
+    body.light-theme .drop-hint {
+      color: #64748b !important;
+      border-color: #cbd5e1 !important;
+    }
+    body.light-theme .ug-lyric-word-chip,
+    body.light-theme .word-chip {
+      color: #0f172a;
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+    body.light-theme .ug-phrase-block {
+      border-color: #e2e8f0;
+    }
+    body.light-theme .ug-phrase-block:hover {
+      background: rgba(2, 132, 199, 0.04);
+    }
+    body.light-theme .ug-phrase-block.playing {
+      background: rgba(2, 132, 199, 0.08);
+      border-left-color: #0284c7;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
