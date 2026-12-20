@@ -270,6 +270,12 @@
       border-color: #b89c74;
       color: #2a1d12;
     }
+    body.light-theme .floating-stem-fab.active {
+      background: #d98a2b !important;
+      border-color: #9a5a14 !important;
+      color: #1e140b !important;
+      box-shadow: 0 4px 16px rgba(180, 101, 21, 0.55), 0 0 0 3px rgba(217, 138, 43, 0.35) !important;
+    }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
