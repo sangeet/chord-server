@@ -2573,6 +2573,44 @@
       border-color: var(--text-muted);
     }
 
+    .align-sub-row {
+      display: flex;
+      gap: 0.4rem;
+      margin-top: 0.35rem;
+    }
+
+    .align-sub-btn {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.35rem;
+      padding: 0.32rem 0.5rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(128, 128, 128, 0.08);
+      color: var(--text-main);
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .align-sub-btn:hover {
+      background: rgba(180, 101, 21, 0.14);
+      border-color: rgba(180, 101, 21, 0.5);
+    }
+
+    .align-sub-btn.is-active {
+      border-color: #16a34a;
+      background: rgba(22, 163, 74, 0.14);
+    }
+
+    .align-sub-btn.is-saved {
+      border-color: #d97706;
+      background: rgba(217, 119, 6, 0.12);
+    }
+
     .app-confirm-backdrop {
       position: fixed;
       inset: 0;

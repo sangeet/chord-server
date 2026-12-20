@@ -571,11 +571,15 @@ import time
 
 def _infer_lyric_version_key(song_data: dict) -> str:
     cur = song_data.get("active_lyric_version")
-    if cur in ("lrc", "deep", "asr"):
+    if cur in ("lrc", "deep", "asr_0.6b", "asr_1.7b", "asr"):
         return cur
     method = str(song_data.get("lyrics_align_method") or "")
+    if "1.7b" in method:
+        return "asr_1.7b"
+    if "0.6b" in method:
+        return "asr_0.6b"
     if "asr" in method or "qwen" in method:
-        return "asr"
+        return "asr_0.6b"
     if "global_mms" in method or "deep" in method:
         return "deep"
     return "lrc"
@@ -610,6 +614,8 @@ def _persist_lyric_version(song_id: str, song_data: dict, version_key: str, bars
                 "lrc": "LRC-Anchored Align",
                 "deep": "Deep Align (Ignore LRC)",
                 "asr": "Offline Transcribe + Align",
+                "asr_0.6b": "Offline Transcribe (0.6B) + Align",
+                "asr_1.7b": "Offline Transcribe (1.7B) + Align",
             }.get(prev_key, prev_key)
             prev_method = song_data.get("lyrics_align_method") or (
                 "lrc_mms" if prev_key == "lrc" else "global_mms"
@@ -700,7 +706,7 @@ async def start_deep_align_endpoint(song_id: str, payload: dict = Body(default={
 
     provided_lyrics = ((payload or {}).get("lyrics_text") or "").strip()
     version_key = str((payload or {}).get("source") or "deep").strip().lower()
-    if version_key not in ("deep", "asr"):
+    if version_key not in ("deep", "asr", "asr_0.6b", "asr_1.7b"):
         version_key = "deep"
     lyrics_text = provided_lyrics or (song_data.get("lrc_lyrics") or "").strip() or (song_data.get("full_transcript") or "").strip()
     if not lyrics_text:
@@ -854,16 +860,109 @@ async def list_asr_models_endpoint():
 
 @app.post("/api/songs/{song_id}/transcribe_lyrics")
 async def transcribe_lyrics_endpoint(song_id: str, payload: dict = Body(default={})):
+    """Start background Qwen3-ASR transcription -> auto Deep Align -> cache as asr_0.6b / asr_1.7b."""
     import asr_transcriber
     song_data = lm.get_cached_song(song_id)
     if not song_data:
         raise HTTPException(status_code=404, detail="Song not found")
     model_key = str(payload.get("model", "0.6b")).lower()
     language = str(payload.get("language", "auto"))
-    try:
-        status = asr_transcriber.start_transcribe(song_id, model_key=model_key, language=language)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    auto_align = bool(payload.get("auto_align", True))
+    if model_key not in asr_transcriber.ASR_MODELS:
+        raise HTTPException(status_code=400, detail=f"Unknown model '{model_key}'")
+
+    existing = asr_transcriber.get_job_status(song_id)
+    if existing.get("status") == "running":
+        return JSONResponse(existing)
+
+    # Start transcription job
+    status = asr_transcriber.start_transcribe(song_id, model_key=model_key, language=language)
+
+    if auto_align:
+        def _watch_and_align():
+            import lyrics_transcriber
+            # Poll until transcription completes
+            while True:
+                time.sleep(1.5)
+                st = asr_transcriber.get_job_status(song_id)
+                if st.get("status") == "error":
+                    return
+                if st.get("status") in ("done_transcribe", "done") and st.get("text"):
+                    transcript = st["text"]
+                    break
+            # Immediately chain Deep Align in the background
+            version_key = f"asr_{model_key}"
+            label_name = f"Offline Transcribe ({model_key.upper()}) + Align"
+            try:
+                asr_transcriber._set_job(
+                    song_id,
+                    status="running",
+                    phase="aligning",
+                    pct=76,
+                    model_key=model_key,
+                    text=transcript,
+                    message=f"Aligning {model_key.upper()} transcript to chords…",
+                )
+                fresh_song = lm.get_cached_song(song_id) or song_data
+                stem_paths = stem_separator.get_stem_paths(song_id)
+                use_vocal = os.path.isfile(stem_paths["vocals"]) and os.path.getsize(stem_paths["vocals"]) > 0
+                audio_path = stem_paths["vocals"] if use_vocal else lm.get_streamable_audio_path(song_id)[0]
+                if not audio_path or not os.path.exists(audio_path):
+                    raise FileNotFoundError("Audio file not found for alignment")
+
+                def _cb(info):
+                    raw_pct = int(info.get("pct", 10))
+                    mapped = 76 + int(raw_pct * 0.22)
+                    asr_transcriber._set_job(
+                        song_id,
+                        status="running",
+                        phase="aligning",
+                        pct=min(98, mapped),
+                        model_key=model_key,
+                        message=f"Aligning {model_key.upper()} transcript · {info.get('message', '')}",
+                    )
+
+                res = lyrics_transcriber.deep_align_lyrics_to_bars(
+                    audio_path=audio_path,
+                    bars=fresh_song.get("bars") or [],
+                    lyrics_text=transcript,
+                    is_vocal_stem=use_vocal,
+                    progress_callback=_cb,
+                )
+                method_name = f"qwen_asr_{model_key}_vocals" if use_vocal else f"qwen_asr_{model_key}"
+                _persist_lyric_version(
+                    song_id=song_id,
+                    song_data=fresh_song,
+                    version_key=version_key,
+                    bars=res["bars"],
+                    full_transcript=res["full_transcript"] or transcript,
+                    lrc_lyrics=res.get("lrc_lyrics", ""),
+                    method=method_name,
+                    label=label_name,
+                )
+                asr_transcriber._set_job(
+                    song_id,
+                    status="done",
+                    phase="done",
+                    pct=100,
+                    model_key=model_key,
+                    version_key=version_key,
+                    text=transcript,
+                    message=f"{label_name} complete ({res['words_count']} words aligned)!",
+                )
+            except Exception as exc:
+                print(f"❌ Auto-align after ASR failed for {song_id}: {exc}")
+                asr_transcriber._set_job(
+                    song_id,
+                    status="error",
+                    phase="error",
+                    model_key=model_key,
+                    text=transcript,
+                    error=f"Transcription succeeded, but alignment failed: {exc}",
+                )
+
+        threading.Thread(target=_watch_and_align, daemon=True, name=f"asr-align-{song_id}").start()
+
     return JSONResponse(status)
 
 

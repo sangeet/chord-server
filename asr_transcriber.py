@@ -220,14 +220,14 @@ def _run_transcribe_job(song_id: str, model_key: str, language: str):
 
         _set_job(
             song_id,
-            status="done",
-            phase="done",
-            pct=100,
+            status="done_transcribe",
+            phase="transcribed",
+            pct=74,
             elapsed_sec=elapsed,
             duration_sec=round(dur, 1),
             used_vocal_stem=used_vocal_stem,
             text=transcript,
-            message=f"Transcribed in {elapsed:.1f}s{' (from vocal stem)' if used_vocal_stem else ''}.",
+            message=f"Transcribed in {elapsed:.1f}s — starting alignment automatically…",
         )
     except ImportError as exc:
         _set_job(

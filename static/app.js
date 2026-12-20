@@ -2211,13 +2211,25 @@ const alignStatusDetail = document.getElementById('align-status-detail');
 
 function _inferActiveLyricVersion(song) {
   if (!song) return 'lrc';
-  if (song.active_lyric_version === 'lrc' || song.active_lyric_version === 'deep' || song.active_lyric_version === 'asr') {
+  if (['lrc', 'deep', 'asr_0.6b', 'asr_1.7b', 'asr'].includes(song.active_lyric_version)) {
     return song.active_lyric_version;
   }
   const m = String(song.lyrics_align_method || '');
-  if (m.includes('asr') || m.includes('qwen')) return 'asr';
+  if (m.includes('1.7b')) return 'asr_1.7b';
+  if (m.includes('0.6b')) return 'asr_0.6b';
+  if (m.includes('asr') || m.includes('qwen')) return 'asr_0.6b';
   if (m.includes('global_mms') || m.includes('deep')) return 'deep';
   return 'lrc';
+}
+
+function _lyricVersionLabel(key) {
+  return {
+    lrc: 'LRC-Anchored Align',
+    deep: 'Deep Align (Ignore LRC)',
+    'asr_0.6b': 'Offline Transcribe (0.6B) + Align',
+    'asr_1.7b': 'Offline Transcribe (1.7B) + Align',
+    asr: 'Offline Transcribe + Align',
+  }[key] || key;
 }
 
 async function switchLyricVersion(versionKey) {
@@ -2238,23 +2250,33 @@ async function switchLyricVersion(versionKey) {
     if (typeof updateTextOutputs === 'function') updateTextOutputs();
     if (typeof updateNeuralAlignUI === 'function') updateNeuralAlignUI();
     updateAlignStatusDetail();
-    showTaskBanner(`✓ Switched to ${versionKey === 'lrc' ? 'LRC-Anchored Align' : (versionKey === 'deep' ? 'Deep Align (Ignore LRC)' : 'Offline Transcribe + Align')}`, 100, 'ready');
+    showTaskBanner(`✓ Switched to ${_lyricVersionLabel(versionKey)}`, 100, 'ready');
     setTimeout(() => { if (!currentStemStatus?.in_progress) hideTaskBanner(); }, 2500);
   } catch (err) {
     showTaskBanner(`Switch failed: ${err.message}`, 100, 'error');
   }
 }
 
+function startAsrAndAlignJob(modelKey) {
+  if (!currentSong?.song_id) return;
+  const sel = document.getElementById('asr-model-select');
+  if (sel) sel.value = modelKey;
+  if (typeof triggerBackgroundAsr === 'function') {
+    triggerBackgroundAsr(modelKey);
+  }
+}
+
 function updateAlignStatusDetail() {
   if (!alignStatusDetail || !currentSong) return;
-  const method = currentSong.lyrics_align_method;
+  const method = String(currentSong.lyrics_align_method || '');
   const hasVox = Boolean(currentStemStatus && currentStemStatus.available);
   const hasLyrics = songHasAnyLyrics(currentSong);
   const activeVer = hasLyrics ? _inferActiveLyricVersion(currentSong) : null;
   const versions = currentSong.lyric_versions || {};
 
   let statusLine = 'No lyrics aligned yet';
-  if (method === 'qwen_asr_vocals' || method === 'qwen_asr') statusLine = 'Offline Transcribe + Deep Align';
+  if (method.includes('1.7b')) statusLine = 'Offline Transcribe (1.7B) + Align';
+  else if (method.includes('0.6b') || method.includes('qwen')) statusLine = 'Offline Transcribe (0.6B) + Align';
   else if (method === 'global_mms_vocals') statusLine = '🎯 Deep Align (MMS_FA · vocals stem)';
   else if (method === 'global_mms') statusLine = '🎯 Deep Align (MMS_FA · full mix)';
   else if (currentSong.lyrics_neural_aligned) statusLine = '🧠 LRC-Anchored Align (MMS_FA)';
@@ -2265,7 +2287,7 @@ function updateAlignStatusDetail() {
   const listEl = document.getElementById('align-versions-list');
   if (!listEl) return;
 
-  const defs = [
+  const primaryDefs = [
     {
       key: 'lrc',
       title: '🧠 LRC-Anchored Align',
@@ -2278,48 +2300,74 @@ function updateAlignStatusDetail() {
       desc: 'Ignores LRC timestamps completely. Use when lyrics are shifted, off-beat, or have missing gaps. Saved separately so you can compare.',
       run: () => document.getElementById('btn-deep-realign')?.click(),
     },
-    {
-      key: 'asr',
-      title: 'Offline Transcribe + Align',
-      desc: 'Uses Qwen3-ASR on isolated vocals (no internet needed) and romanizes Hindi to Hinglish. Requires separated stems.',
-      run: () => {
-        document.getElementById('btn-fetch-syncedlyrics')?.click();
-        setTimeout(() => document.getElementById('offline-asr-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
-      },
-    },
   ];
 
   listEl.innerHTML = '';
-  defs.forEach(def => {
+  primaryDefs.forEach(def => {
     const isActive = activeVer === def.key;
     const isSaved = isActive || Boolean(versions[def.key]);
     const card = document.createElement('div');
     card.className = 'align-ver-card' + (isActive ? ' is-active' : '');
     const badgeClass = isActive ? 'align-ver-badge is-active' : (isSaved ? 'align-ver-badge is-saved' : 'align-ver-badge');
     const badgeText = isActive ? '✓ Active' : (isSaved ? '✓ Saved' : 'Run');
-    const rerunHtml = isSaved ? `<button type="button" class="align-ver-rerun" title="Re-calculate this version">Re-run</button>` : '';
     card.innerHTML = `
       <div class="align-ver-top">
         <span class="align-ver-title">${def.title}</span>
         <span class="align-ver-actions">
           <span class="${badgeClass}">${badgeText}</span>
-          ${rerunHtml}
         </span>
       </div>
       <div class="align-ver-desc">${def.desc}</div>
     `;
     card.addEventListener('click', (e) => {
       e.stopPropagation();
-      const rerunBtn = e.target.closest('.align-ver-rerun');
       alignMenuDropdown?.classList.remove('open');
-      if (rerunBtn || !isSaved) {
-        def.run();
-      } else if (!isActive) {
-        switchLyricVersion(def.key);
-      }
+      if (!isSaved) def.run();
+      else if (!isActive) switchLyricVersion(def.key);
     });
     listEl.appendChild(card);
   });
+
+  // 3rd card: Offline Transcribe + Auto-Align with 0.6B / 1.7B submenu
+  const asr06Active = activeVer === 'asr_0.6b';
+  const asr17Active = activeVer === 'asr_1.7b';
+  const asr06Saved = asr06Active || Boolean(versions['asr_0.6b']);
+  const asr17Saved = asr17Active || Boolean(versions['asr_1.7b']);
+  const anyAsrActive = asr06Active || asr17Active;
+
+  const asrCard = document.createElement('div');
+  asrCard.className = 'align-ver-card' + (anyAsrActive ? ' is-active' : '');
+  asrCard.style.cursor = 'default';
+  asrCard.innerHTML = `
+    <div class="align-ver-top">
+      <span class="align-ver-title">Offline Transcribe + Align</span>
+    </div>
+    <div class="align-ver-desc">Runs Qwen3-ASR on isolated vocals in the background, romanizes Hindi to Hinglish, and auto-aligns to chords.</div>
+    <div class="align-sub-row">
+      <button type="button" class="align-sub-btn ${asr06Active ? 'is-active' : (asr06Saved ? 'is-saved' : '')}" data-asr-model="0.6b">
+        <span>0.6B</span>
+        <span>${asr06Active ? '✓ Active' : (asr06Saved ? '✓ Saved' : 'Run')}</span>
+      </button>
+      <button type="button" class="align-sub-btn ${asr17Active ? 'is-active' : (asr17Saved ? 'is-saved' : '')}" data-asr-model="1.7b">
+        <span>1.7B</span>
+        <span>${asr17Active ? '✓ Active' : (asr17Saved ? '✓ Saved' : 'Run')}</span>
+      </button>
+    </div>
+  `;
+  asrCard.querySelectorAll('.align-sub-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const mk = btn.dataset.asrModel;
+      const vkey = `asr_${mk}`;
+      const isAct = activeVer === vkey;
+      const isSav = isAct || Boolean(versions[vkey]);
+      alignMenuDropdown?.classList.remove('open');
+      if (isAct) return;
+      if (isSav) switchLyricVersion(vkey);
+      else startAsrAndAlignJob(mk);
+    });
+  });
+  listEl.appendChild(asrCard);
 }
 
 btnNeuralAlign?.addEventListener('click', (e) => {
@@ -4538,8 +4586,9 @@ asrSeparateStemsBtn?.addEventListener('click', async () => {
 asrModelSelect?.addEventListener('change', updateAsrHint);
 document.getElementById('btn-fetch-syncedlyrics')?.addEventListener('click', refreshAsrModelsInfo);
 
-asrTranscribeBtn?.addEventListener('click', async () => {
+async function triggerBackgroundAsr(overrideModelKey = null) {
   if (!currentSong?.song_id) return;
+  const songId = currentSong.song_id;
   const hasStems = Boolean(currentStemStatus && currentStemStatus.available);
   if (!hasStems) {
     const okStems = await appConfirm({
@@ -4550,33 +4599,44 @@ asrTranscribeBtn?.addEventListener('click', async () => {
     if (okStems) asrSeparateStemsBtn?.click();
     return;
   }
-  const modelKey = asrModelSelect?.value || '0.6b';
+  const modelKey = overrideModelKey || asrModelSelect?.value || '0.6b';
+  if (!asrModelsCache.length) await refreshAsrModelsInfo();
   const info = asrModelsCache.find(m => m.key === modelKey);
+  const vkey = `asr_${modelKey}`;
+  if (currentSong.lyric_versions && currentSong.lyric_versions[vkey]) {
+    switchLyricVersion(vkey);
+    return;
+  }
   if (info && !info.cached) {
     const ok = await appConfirm({
       title: `Download ${info.label}`,
       message:
         `Download ${info.label} (${info.size_label}) for offline transcription?\n\n` +
-        `This is a one-time download. After it finishes, transcription runs fully offline on CPU.`,
+        `This is a one-time download. After it finishes, transcription + auto-alignment runs fully offline on CPU.`,
       okText: 'Download & Transcribe',
     });
     if (!ok) return;
   }
 
-  asrTranscribeBtn.disabled = true;
-  asrTranscribeBtn.textContent = 'Starting...';
-  const statusEl = document.getElementById('search-lyric-status');
-  const textareaEl = document.getElementById('search-lyric-textarea');
-  if (statusEl) {
-    statusEl.style.display = 'block';
-    statusEl.textContent = 'Starting offline Qwen3-ASR transcription...';
+  // Close the Lyrics modal immediately so the user never has to wait on it
+  const searchModal = document.getElementById('lyrics-search-modal');
+  if (searchModal) searchModal.style.display = 'none';
+
+  if (asrTranscribeBtn) {
+    asrTranscribeBtn.disabled = true;
+    asrTranscribeBtn.textContent = 'Running…';
   }
+  showTaskBanner(
+    `Starting ${modelKey.toUpperCase()} offline transcription — alignment will start automatically afterwards…`,
+    2,
+    'progress'
+  );
 
   try {
-    const res = await fetch(`/api/songs/${currentSong.song_id}/transcribe_lyrics`, {
+    const res = await fetch(`/api/songs/${encodeURIComponent(songId)}/transcribe_lyrics`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: modelKey, language: 'auto' })
+      body: JSON.stringify({ model: modelKey, language: 'auto', auto_align: true })
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -4586,40 +4646,45 @@ asrTranscribeBtn?.addEventListener('click', async () => {
     if (asrPollTimer) clearInterval(asrPollTimer);
     asrPollTimer = setInterval(async () => {
       try {
-        const sRes = await fetch(`/api/songs/${currentSong.song_id}/transcribe_lyrics/status`);
+        const sRes = await fetch(`/api/songs/${encodeURIComponent(songId)}/transcribe_lyrics/status`);
         const st = await sRes.json();
-        if (st.status === 'running') {
-          asrTranscribeBtn.textContent = `${st.pct || 0}%`;
-          if (statusEl) statusEl.textContent = st.message || 'Transcribing...';
-          showTaskBanner(`${st.message || 'Transcribing audio…'} — ${st.pct || 0}%`, st.pct || 0, 'progress');
+        if (st.status === 'running' || st.status === 'done_transcribe') {
+          const pct = Number(st.pct || 0);
+          if (asrTranscribeBtn) asrTranscribeBtn.textContent = `${pct}%`;
+          const suffix = st.phase === 'aligning' ? '' : ' (alignment starts automatically after)';
+          showTaskBanner(`${st.message || 'Working…'} — ${pct}%${suffix}`, pct, 'progress');
         } else if (st.status === 'done') {
           clearInterval(asrPollTimer);
           asrPollTimer = null;
-          asrTranscribeBtn.disabled = false;
-          asrTranscribeBtn.textContent = 'Transcribe Audio';
-          showTaskBanner(`✓ ${st.message || 'Transcription complete!'}`, 100, 'ready');
-          setTimeout(() => { if (!currentStemStatus?.in_progress) hideTaskBanner(); }, 4000);
-          if (textareaEl && st.text) {
-            window._modalLyricsFromAsr = true;
-            textareaEl.value = st.text;
-            textareaEl.dispatchEvent(new Event('input'));
+          if (asrTranscribeBtn) {
+            asrTranscribeBtn.disabled = false;
+            asrTranscribeBtn.textContent = 'Transcribe Audio';
           }
-          if (statusEl) {
-            statusEl.textContent = `${st.message || 'Done!'} Review the draft below and click Deep Align (Ignore LRC) to lock timestamps.`;
-          }
+          showTaskBanner(`✓ ${st.message || 'Transcription & alignment complete!'}`, 100, 'ready');
+          setTimeout(() => { if (!currentStemStatus?.in_progress) hideTaskBanner(); }, 4500);
           refreshAsrModelsInfo();
+          if (currentSong && currentSong.song_id === songId && typeof loadCachedSongById === 'function') {
+            await loadCachedSongById(songId);
+            updateAlignStatusDetail();
+          }
         } else if (st.status === 'error') {
           clearInterval(asrPollTimer);
           asrPollTimer = null;
-          asrTranscribeBtn.disabled = false;
-          asrTranscribeBtn.textContent = 'Transcribe Audio';
-          if (statusEl) statusEl.textContent = `Transcription error: ${st.error || 'Unknown error'}`;
+          if (asrTranscribeBtn) {
+            asrTranscribeBtn.disabled = false;
+            asrTranscribeBtn.textContent = 'Transcribe Audio';
+          }
+          showTaskBanner(`Transcription error: ${st.error || 'Unknown error'}`, 100, 'error');
         }
       } catch (_) {}
     }, 1500);
   } catch (err) {
-    asrTranscribeBtn.disabled = false;
-    asrTranscribeBtn.textContent = 'Transcribe Audio';
-    if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+    if (asrTranscribeBtn) {
+      asrTranscribeBtn.disabled = false;
+      asrTranscribeBtn.textContent = 'Transcribe Audio';
+    }
+    showTaskBanner(`Transcription error: ${err.message}`, 100, 'error');
   }
-});
+}
+
+asrTranscribeBtn?.addEventListener('click', () => triggerBackgroundAsr());
