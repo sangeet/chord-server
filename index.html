@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261220x">
+  <link rel="stylesheet" href="/static/style.css?v=20261220y">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -75,6 +75,7 @@
               <button class="btn-micro" id="stem-btn-vocals" data-stem="vocals" style="padding: 2px 7px; font-size: 0.74rem;" disabled title="Vocals only (separate stems first)">Vox</button>
               <button class="btn-micro" id="stem-btn-instrumental" data-stem="instrumental" style="padding: 2px 7px; font-size: 0.74rem;" disabled title="Background / Instrumental only (separate stems first)">BG</button>
             </div>
+            <button class="remote-status-pill" id="remote-status-pill" style="display:none;" title="Click to disconnect remote audio mode"></button>
           </div>
         </div>
 
@@ -168,6 +169,12 @@
                 </button>
                 <button class="more-menu-item" id="copy-lan-btn" title="Click to copy WiFi Tablet Link">
                   <span>📱</span> <span id="tablet-url-display">Copy WiFi Link</span>
+                </button>
+                <button class="more-menu-item" id="btn-remote-speaker" title="Output audio on this device's speakers (controlled from tablet)">
+                  <span>🔊</span> <span id="remote-speaker-label">Use as PC Speaker</span>
+                </button>
+                <button class="more-menu-item" id="btn-remote-control" title="Send playback controls to the PC Speaker tab (stay silent here)">
+                  <span>📲</span> <span id="remote-control-label">Remote Control PC</span>
                 </button>
                 <div class="more-menu-sep"></div>
                 <button class="more-menu-item danger" id="btn-delete-song" title="Delete Song from Library">
@@ -528,6 +535,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261220x" defer></script>
+<script src="/static/app.js?v=20261220y" defer></script>
 </body>
 </html>

@@ -13,7 +13,7 @@ import json
 import asyncio
 import threading
 from typing import Optional
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Body
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Body, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -1151,6 +1151,117 @@ async def analyze_path_endpoint(payload: dict = Body(...)):
         import traceback
         traceback.print_exc()
         return JSONResponse({"error": str(e)}, status_code=500)
+
+class RemoteAudioHub:
+    """In-memory relay pairing one PC 'speaker' tab with LAN 'remote' controller tabs."""
+
+    def __init__(self):
+        self.speaker: Optional[WebSocket] = None
+        self.remotes: set[WebSocket] = set()
+        self.last_state: dict = {}
+
+    async def _send_json(self, ws: Optional[WebSocket], payload: dict) -> bool:
+        if ws is None:
+            return False
+        try:
+            await ws.send_json(payload)
+            return True
+        except Exception:
+            return False
+
+    async def broadcast_status(self):
+        msg = {
+            "type": "status",
+            "speaker_connected": self.speaker is not None,
+            "remote_count": len(self.remotes),
+            "state": self.last_state,
+        }
+        await self._send_json(self.speaker, msg)
+        dead = []
+        for ws in list(self.remotes):
+            if not await self._send_json(ws, msg):
+                dead.append(ws)
+        for ws in dead:
+            self.remotes.discard(ws)
+
+    async def set_role(self, ws: WebSocket, role: str):
+        if role == "speaker":
+            self.remotes.discard(ws)
+            if self.speaker is not None and self.speaker is not ws:
+                await self._send_json(self.speaker, {"type": "demoted"})
+            self.speaker = ws
+        elif role == "remote":
+            if self.speaker is ws:
+                self.speaker = None
+            self.remotes.add(ws)
+        else:
+            if self.speaker is ws:
+                self.speaker = None
+            self.remotes.discard(ws)
+        await self.broadcast_status()
+
+    async def disconnect(self, ws: WebSocket):
+        changed = False
+        if self.speaker is ws:
+            self.speaker = None
+            changed = True
+        if ws in self.remotes:
+            self.remotes.discard(ws)
+            changed = True
+        if changed:
+            await self.broadcast_status()
+
+    async def relay_state(self, ws: WebSocket, data: dict):
+        if self.speaker is not ws:
+            return
+        self.last_state = data
+        dead = []
+        for r in list(self.remotes):
+            if not await self._send_json(r, data):
+                dead.append(r)
+        for r in dead:
+            self.remotes.discard(r)
+
+    async def relay_command(self, ws: WebSocket, data: dict):
+        if self.speaker is None:
+            await self._send_json(ws, {"type": "error", "message": "No PC Speaker tab connected."})
+            return
+        ok = await self._send_json(self.speaker, data)
+        if not ok:
+            self.speaker = None
+            await self.broadcast_status()
+            await self._send_json(ws, {"type": "error", "message": "PC Speaker tab disconnected."})
+
+
+remote_hub = RemoteAudioHub()
+
+
+@app.websocket("/ws/remote")
+async def ws_remote(websocket: WebSocket):
+    await websocket.accept()
+    await remote_hub._send_json(websocket, {
+        "type": "status",
+        "speaker_connected": remote_hub.speaker is not None,
+        "remote_count": len(remote_hub.remotes),
+        "state": remote_hub.last_state,
+    })
+    try:
+        while True:
+            data = await websocket.receive_json()
+            msg_type = data.get("type")
+            if msg_type == "register":
+                await remote_hub.set_role(websocket, str(data.get("role", "off")))
+            elif msg_type == "state":
+                await remote_hub.relay_state(websocket, data)
+            elif msg_type == "command":
+                await remote_hub.relay_command(websocket, data)
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        pass
+    finally:
+        await remote_hub.disconnect(websocket)
+
 
 app.mount("/static", StaticFiles(directory=BASE_DIR), name="static")
 

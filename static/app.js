@@ -645,13 +645,23 @@ function loadSongIntoWorkspace(songData) {
   currentSong = songData;
   currentTranspose = 0;
 
-  // Set audio source (LAN streamable URL)
+  // Set audio source (LAN streamable URL) — stay silent on tablet when Remote Control mode is active
   if (songData.audio_url) {
-    nativeAudio.src = songData.audio_url;
+    if (typeof remoteRole !== 'undefined' && remoteRole === 'remote') {
+      nativeAudio.pause();
+      if (!songData._fromRemoteSync && typeof sendRemoteCommand === 'function' && songData.song_id) {
+        sendRemoteCommand({ action: 'load_song', song_id: songData.song_id });
+      }
+    } else {
+      nativeAudio.src = songData.audio_url;
+    }
   }
   if (typeof refreshStemStatus === 'function' && songData.song_id) {
     currentStemMode = 'full';
     refreshStemStatus(songData.song_id);
+  }
+  if (typeof broadcastRemoteState === 'function' && remoteRole === 'speaker') {
+    broadcastRemoteState();
   }
 
   // Populate Modern Header & Metadata (Fully null-safe!)
@@ -1280,12 +1290,7 @@ function renderInteractiveChart() {
       // Universal Double-click listener: Replay instantly from this unit!
       unit.addEventListener('dblclick', (e) => {
         e.preventDefault();
-        seekTo(unitData.start);
-        if (nativeAudio.paused) {
-          nativeAudio.play().then(() => {
-            playPauseBtn.textContent = '⏸ Pause';
-          }).catch(err => console.error("Playback error:", err));
-        }
+        playFromTime(unitData.start);
       });
 
       unitsRow.appendChild(unit);
@@ -1560,10 +1565,7 @@ function updateTextOutputs() {
       pair.addEventListener('click', () => {
         const st = parseFloat(pair.dataset.start);
         if (!isNaN(st)) {
-          nativeAudio.currentTime = st;
-          nativeAudio.play().then(() => {
-            playPauseBtn.textContent = '⏸ Pause';
-          }).catch(() => {});
+          playFromTime(st);
         }
       });
     });
@@ -1574,10 +1576,7 @@ function updateTextOutputs() {
         e.stopPropagation();
         const st = parseFloat(pill.dataset.realStart);
         if (!isNaN(st)) {
-          nativeAudio.currentTime = st;
-          nativeAudio.play().then(() => {
-            playPauseBtn.textContent = '⏸ Pause';
-          }).catch(() => {});
+          playFromTime(st);
         }
       });
     });
@@ -2491,6 +2490,11 @@ function updateMuteUI() {
 mutePlaybackBtn?.addEventListener('click', () => {
   globalMuted = !globalMuted;
   updateMuteUI();
+  if (typeof remoteRole !== 'undefined' && remoteRole === 'remote') {
+    sendRemoteCommand({ action: 'muted', muted: globalMuted });
+  } else if (typeof broadcastRemoteState === 'function' && remoteRole === 'speaker') {
+    broadcastRemoteState();
+  }
 });
 
 // Hands-Free Auto Scroll
@@ -2601,7 +2605,38 @@ function scrollElementToViewportMiddle(el) {
   });
 }
 
+function playFromTime(targetTime) {
+  if (typeof remoteRole !== 'undefined' && remoteRole === 'remote') {
+    remoteState.currentTime = targetTime;
+    remoteState.playing = true;
+    sendRemoteCommand({
+      action: 'play_at',
+      song_id: currentSong?.song_id || null,
+      time: targetTime
+    });
+    syncPlaybackUI(targetTime, remoteState.duration || currentSong?.duration || 1);
+    playPauseBtn.textContent = '⏸ Pause';
+    syncFloatingPlayFab();
+    return;
+  }
+  nativeAudio.currentTime = targetTime;
+  nativeAudio.play().then(() => {
+    playPauseBtn.textContent = '⏸ Pause';
+  }).catch(err => console.error("Playback error:", err));
+}
+
 playPauseBtn.addEventListener('click', () => {
+  if (typeof remoteRole !== 'undefined' && remoteRole === 'remote') {
+    const nextPlaying = !remoteState.playing;
+    remoteState.playing = nextPlaying;
+    sendRemoteCommand({
+      action: nextPlaying ? 'play' : 'pause',
+      song_id: currentSong?.song_id || null
+    });
+    playPauseBtn.textContent = nextPlaying ? '⏸ Pause' : '▶ Play';
+    syncFloatingPlayFab();
+    return;
+  }
   if (nativeAudio.paused) {
     nativeAudio.play().then(() => {
       playPauseBtn.textContent = '⏸ Pause';
@@ -2616,11 +2651,10 @@ playPauseBtn.addEventListener('click', () => {
   }
 });
 
-nativeAudio.addEventListener('timeupdate', () => {
-  const current = nativeAudio.currentTime;
-  const total = currentSong?.duration || nativeAudio.duration || 1;
-  timeDisplay.textContent = `${formatTime(current)} / ${formatTime(total)}`;
-  const _seekPct = (current / total) * 100;
+function syncPlaybackUI(current, total) {
+  const safeTotal = (total && total > 0) ? total : (currentSong?.duration || nativeAudio.duration || 1);
+  timeDisplay.textContent = `${formatTime(current)} / ${formatTime(safeTotal)}`;
+  const _seekPct = Math.max(0, Math.min(100, (current / safeTotal) * 100));
   seekSlider.value = _seekPct;
   seekSlider.style.setProperty('--seek-pct', `${_seekPct}%`);
 
@@ -2707,6 +2741,11 @@ nativeAudio.addEventListener('timeupdate', () => {
       }
     }
   });
+}
+
+nativeAudio.addEventListener('timeupdate', () => {
+  if (typeof remoteRole !== 'undefined' && remoteRole === 'remote') return;
+  syncPlaybackUI(nativeAudio.currentTime, currentSong?.duration || nativeAudio.duration || 1);
 });
 
 nativeAudio.addEventListener('ended', () => {
@@ -2725,6 +2764,12 @@ seekSlider.addEventListener('input', (e) => {
 });
 
 function seekTo(targetTime) {
+  if (typeof remoteRole !== 'undefined' && remoteRole === 'remote') {
+    remoteState.currentTime = targetTime;
+    sendRemoteCommand({ action: 'seek', time: targetTime });
+    syncPlaybackUI(targetTime, remoteState.duration || currentSong?.duration || 1);
+    return;
+  }
   nativeAudio.currentTime = targetTime;
 }
 
@@ -2956,6 +3001,10 @@ function unloadHiddenStems() {
 }
 
 function preloadHiddenStems(songId, status) {
+  if (typeof remoteRole !== 'undefined' && remoteRole === 'remote') {
+    unloadHiddenStems();
+    return;
+  }
   if (!songId || !status?.available || !stemVoxAudio || !stemBgAudio) {
     unloadHiddenStems();
     return;
@@ -3017,10 +3066,16 @@ function switchStemMode(mode) {
   currentStemMode = mode;
   setStemButtonsUI(currentStemStatus);
 
+  if (typeof remoteRole !== 'undefined' && remoteRole === 'remote') {
+    sendRemoteCommand({ action: 'stem_mode', mode, song_id: currentSong.song_id });
+    return;
+  }
+
   // Instant 0ms mute/unmute switch when stems are preloaded
   if (stemsPreloadedForSongId === currentSong.song_id) {
     syncHiddenStems(false);
     applyStemMuteState();
+    if (typeof broadcastRemoteState === 'function' && remoteRole === 'speaker') broadcastRemoteState();
     return;
   }
 
@@ -3029,6 +3084,7 @@ function switchStemMode(mode) {
     preloadHiddenStems(currentSong.song_id, currentStemStatus);
     applyStemMuteState();
   }
+  if (typeof broadcastRemoteState === 'function' && remoteRole === 'speaker') broadcastRemoteState();
 }
 
 ['stem-btn-full', 'stem-btn-vocals', 'stem-btn-instrumental'].forEach(id => {
@@ -3105,10 +3161,17 @@ const PLAY_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentC
 const PAUSE_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" style="display: block;" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
 
 const floatingPlayFab = document.getElementById('floating-play-fab');
+function isPlaybackPlaying() {
+  if (typeof remoteRole !== 'undefined' && remoteRole === 'remote') {
+    return Boolean(remoteState && remoteState.playing);
+  }
+  const audioEl = document.getElementById('native-audio');
+  return Boolean(audioEl && !audioEl.paused && !audioEl.ended);
+}
+
 function syncFloatingPlayFab() {
   if (!floatingPlayFab) return;
-  const audioEl = document.getElementById('native-audio');
-  const playing = Boolean(audioEl && !audioEl.paused && !audioEl.ended);
+  const playing = isPlaybackPlaying();
   floatingPlayFab.innerHTML = playing ? PAUSE_SVG : PLAY_SVG;
   floatingPlayFab.classList.toggle('is-playing', playing);
   floatingPlayFab.setAttribute('aria-label', playing ? 'Pause audio' : 'Play audio');
@@ -3775,3 +3838,289 @@ document.addEventListener('keydown', (e) => {
     }
   }
 });
+
+// ==========================================
+// Remote Audio Output (PC Speaker <-> Tablet Remote via /ws/remote)
+// ==========================================
+let remoteRole = sessionStorage.getItem('chord_remote_role') || 'off'; // 'off' | 'speaker' | 'remote'
+let remoteWs = null;
+let remoteReconnectTimer = null;
+let remoteStateTimer = null;
+let remoteSpeakerConnected = false;
+let remoteCount = 0;
+let remoteState = {
+  song_id: null,
+  playing: false,
+  currentTime: 0,
+  duration: 0,
+  stemMode: 'full',
+  muted: false,
+};
+
+const remoteStatusPill = document.getElementById('remote-status-pill');
+const btnRemoteSpeaker = document.getElementById('btn-remote-speaker');
+const btnRemoteControl = document.getElementById('btn-remote-control');
+const remoteSpeakerLabel = document.getElementById('remote-speaker-label');
+const remoteControlLabel = document.getElementById('remote-control-label');
+
+function updateRemoteUI() {
+  if (remoteSpeakerLabel) {
+    remoteSpeakerLabel.textContent = remoteRole === 'speaker' ? '✓ Acting as PC Speaker' : 'Use as PC Speaker';
+  }
+  if (remoteControlLabel) {
+    remoteControlLabel.textContent = remoteRole === 'remote' ? '✓ Remote Controlling PC' : 'Remote Control PC';
+  }
+  if (!remoteStatusPill) return;
+  if (remoteRole === 'off') {
+    remoteStatusPill.style.display = 'none';
+    remoteStatusPill.className = 'remote-status-pill';
+    return;
+  }
+  remoteStatusPill.style.display = 'inline-flex';
+  if (remoteRole === 'speaker') {
+    remoteStatusPill.className = 'remote-status-pill is-speaker' + (remoteCount === 0 ? ' is-waiting' : '');
+    const countText = remoteCount > 0 ? ` · ${remoteCount}` : '';
+    remoteStatusPill.innerHTML = `<span class="remote-dot"></span><span>Speaker${countText}</span>`;
+    remoteStatusPill.title = 'This tab plays audio on speakers. Click to turn off.';
+  } else {
+    remoteStatusPill.className = 'remote-status-pill is-remote' + (!remoteSpeakerConnected ? ' is-waiting' : '');
+    remoteStatusPill.innerHTML = remoteSpeakerConnected
+      ? `<span class="remote-dot"></span><span>→ PC</span>`
+      : `<span class="remote-dot"></span><span>No PC</span>`;
+    remoteStatusPill.title = remoteSpeakerConnected
+      ? 'Controlling PC speakers (tablet silent). Click to disconnect.'
+      : 'Open this app on your PC and enable "Use as PC Speaker" in ⋮ menu. Click to disconnect.';
+  }
+}
+
+function sendRemoteCommand(cmd) {
+  if (!remoteWs || remoteWs.readyState !== WebSocket.OPEN) {
+    return;
+  }
+  try {
+    remoteWs.send(JSON.stringify({ type: 'command', ...cmd }));
+  } catch (_) {}
+}
+
+function broadcastRemoteState() {
+  if (remoteRole !== 'speaker' || !remoteWs || remoteWs.readyState !== WebSocket.OPEN) return;
+  const payload = {
+    type: 'state',
+    song_id: currentSong?.song_id || null,
+    playing: Boolean(!nativeAudio.paused && !nativeAudio.ended),
+    currentTime: nativeAudio.currentTime || 0,
+    duration: currentSong?.duration || nativeAudio.duration || 0,
+    stemMode: currentStemMode || 'full',
+    muted: Boolean(globalMuted),
+  };
+  try {
+    remoteWs.send(JSON.stringify(payload));
+  } catch (_) {}
+}
+
+function startSpeakerStateLoop() {
+  if (remoteStateTimer) clearInterval(remoteStateTimer);
+  remoteStateTimer = setInterval(() => {
+    if (remoteRole === 'speaker' && !nativeAudio.paused && !nativeAudio.ended) {
+      broadcastRemoteState();
+    }
+  }, 250);
+}
+
+function stopSpeakerStateLoop() {
+  if (remoteStateTimer) {
+    clearInterval(remoteStateTimer);
+    remoteStateTimer = null;
+  }
+}
+
+async function ensureSongLoadedById(songId, fromRemoteSync = false) {
+  if (!songId || (currentSong && currentSong.song_id === songId)) return currentSong;
+  try {
+    const res = await fetch(`/api/songs/${encodeURIComponent(songId)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (fromRemoteSync) data._fromRemoteSync = true;
+    loadSongIntoWorkspace(data);
+    return data;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function handleSpeakerCommand(msg) {
+  if (remoteRole !== 'speaker') return;
+  const action = msg.action;
+  if (action === 'load_song' && msg.song_id) {
+    await ensureSongLoadedById(msg.song_id, false);
+    broadcastRemoteState();
+  } else if (action === 'play') {
+    if (msg.song_id) await ensureSongLoadedById(msg.song_id, false);
+    nativeAudio.play().then(() => {
+      playPauseBtn.textContent = '⏸ Pause';
+      syncFloatingPlayFab();
+      broadcastRemoteState();
+    }).catch(() => broadcastRemoteState());
+  } else if (action === 'pause') {
+    nativeAudio.pause();
+    playPauseBtn.textContent = '▶ Play';
+    syncFloatingPlayFab();
+    broadcastRemoteState();
+  } else if (action === 'play_at') {
+    if (msg.song_id) await ensureSongLoadedById(msg.song_id, false);
+    const t = Number(msg.time || 0);
+    if (!Number.isNaN(t)) nativeAudio.currentTime = t;
+    nativeAudio.play().then(() => {
+      playPauseBtn.textContent = '⏸ Pause';
+      syncFloatingPlayFab();
+      broadcastRemoteState();
+    }).catch(() => broadcastRemoteState());
+  } else if (action === 'seek') {
+    const t = Number(msg.time || 0);
+    if (!Number.isNaN(t)) nativeAudio.currentTime = t;
+    broadcastRemoteState();
+  } else if (action === 'stem_mode' && msg.mode) {
+    switchStemMode(msg.mode);
+    broadcastRemoteState();
+  } else if (action === 'muted') {
+    globalMuted = Boolean(msg.muted);
+    updateMuteUI();
+    broadcastRemoteState();
+  }
+}
+
+function applyIncomingRemoteState(msg) {
+  if (remoteRole !== 'remote') return;
+  remoteState = {
+    song_id: msg.song_id || null,
+    playing: Boolean(msg.playing),
+    currentTime: Number(msg.currentTime || 0),
+    duration: Number(msg.duration || 0),
+    stemMode: msg.stemMode || 'full',
+    muted: Boolean(msg.muted),
+  };
+  if (typeof globalMuted !== 'undefined' && globalMuted !== remoteState.muted) {
+    globalMuted = remoteState.muted;
+    updateMuteUI();
+  }
+  if (remoteState.song_id && (!currentSong || currentSong.song_id !== remoteState.song_id)) {
+    ensureSongLoadedById(remoteState.song_id, true);
+  }
+  if (remoteState.stemMode && currentStemMode !== remoteState.stemMode) {
+    currentStemMode = remoteState.stemMode;
+    setStemButtonsUI(currentStemStatus);
+  }
+  playPauseBtn.textContent = remoteState.playing ? '⏸ Pause' : '▶ Play';
+  syncFloatingPlayFab();
+  syncPlaybackUI(remoteState.currentTime, remoteState.duration || currentSong?.duration || 1);
+}
+
+function connectRemoteWs() {
+  if (remoteReconnectTimer) {
+    clearTimeout(remoteReconnectTimer);
+    remoteReconnectTimer = null;
+  }
+  if (remoteRole === 'off') {
+    if (remoteWs) {
+      try { remoteWs.close(); } catch (_) {}
+      remoteWs = null;
+    }
+    stopSpeakerStateLoop();
+    updateRemoteUI();
+    return;
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const url = `${proto}//${window.location.host}/ws/remote`;
+  if (remoteWs && (remoteWs.readyState === WebSocket.OPEN || remoteWs.readyState === WebSocket.CONNECTING)) {
+    if (remoteWs.readyState === WebSocket.OPEN) {
+      remoteWs.send(JSON.stringify({ type: 'register', role: remoteRole }));
+    }
+    return;
+  }
+  try {
+    remoteWs = new WebSocket(url);
+  } catch (_) {
+    return;
+  }
+  remoteWs.addEventListener('open', () => {
+    remoteWs.send(JSON.stringify({ type: 'register', role: remoteRole }));
+    if (remoteRole === 'speaker') {
+      startSpeakerStateLoop();
+      broadcastRemoteState();
+    }
+  });
+  remoteWs.addEventListener('message', (ev) => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch (_) { return; }
+    if (msg.type === 'status') {
+      remoteSpeakerConnected = Boolean(msg.speaker_connected);
+      remoteCount = Number(msg.remote_count || 0);
+      updateRemoteUI();
+      if (remoteRole === 'remote' && msg.state && msg.state.song_id) {
+        applyIncomingRemoteState(msg.state);
+      }
+    } else if (msg.type === 'state') {
+      applyIncomingRemoteState(msg);
+    } else if (msg.type === 'command') {
+      handleSpeakerCommand(msg);
+    } else if (msg.type === 'demoted') {
+      remoteRole = 'off';
+      sessionStorage.setItem('chord_remote_role', 'off');
+      stopSpeakerStateLoop();
+      updateRemoteUI();
+    } else if (msg.type === 'error' && msg.message) {
+      console.warn('Remote audio:', msg.message);
+      updateRemoteUI();
+    }
+  });
+  remoteWs.addEventListener('close', () => {
+    remoteWs = null;
+    if (remoteRole !== 'off') {
+      remoteReconnectTimer = setTimeout(connectRemoteWs, 2000);
+    }
+  });
+}
+
+function setRemoteRole(nextRole) {
+  const target = (nextRole === remoteRole) ? 'off' : nextRole;
+  remoteRole = target;
+  sessionStorage.setItem('chord_remote_role', target);
+  if (target === 'remote') {
+    nativeAudio.pause();
+    unloadHiddenStems();
+    stopSpeakerStateLoop();
+  } else if (target === 'speaker') {
+    if (currentSong?.audio_url && !nativeAudio.src) {
+      nativeAudio.src = currentSong.audio_url;
+    }
+    startSpeakerStateLoop();
+  } else {
+    stopSpeakerStateLoop();
+    if (currentSong?.audio_url && !nativeAudio.getAttribute('src')) {
+      nativeAudio.src = currentSong.audio_url;
+    }
+  }
+  updateRemoteUI();
+  connectRemoteWs();
+}
+
+btnRemoteSpeaker?.addEventListener('click', () => {
+  setRemoteRole('speaker');
+  document.getElementById('more-menu-dropdown')?.classList.remove('open');
+});
+btnRemoteControl?.addEventListener('click', () => {
+  setRemoteRole('remote');
+  document.getElementById('more-menu-dropdown')?.classList.remove('open');
+});
+remoteStatusPill?.addEventListener('click', () => setRemoteRole('off'));
+
+['play', 'pause', 'ended', 'seeked', 'ratechange'].forEach(evt => {
+  nativeAudio.addEventListener(evt, () => {
+    if (remoteRole === 'speaker') broadcastRemoteState();
+  });
+});
+
+updateRemoteUI();
+if (remoteRole !== 'off') {
+  connectRemoteWs();
+}
