@@ -60,6 +60,7 @@
       background: #f4ead7;
       border-color: #c8b08a;
       color: #2a1d12;
+      padding: 1.5rem 1.85rem !important;
     }
 
     body.light-theme .ug-bar {
@@ -221,12 +222,15 @@
       background: #e4d4b7;
       color: #3e2b1a;
     }
+    body.light-theme .ug-empty-dropzone,
     body.light-theme .ug-word-dropzone,
     body.light-theme .ug-empty-lyric-hint,
     body.light-theme [data-placeholder],
     body.light-theme .drop-hint {
-      color: #826549 !important;
-      border-color: #c2a77f !important;
+      color: #75573a !important;
+      border-color: #bfa37a !important;
+      background: rgba(92, 61, 30, 0.04) !important;
+      opacity: 1 !important;
     }
     body.light-theme .ug-lyric-word-chip,
     body.light-theme .word-chip {
@@ -702,7 +706,9 @@
       gap: 0.85rem;
     }
     body.light-theme .shift-modal-card {
-      background: #ffffff;
+      background: #eee0c8;
+      border-color: #bfa37a;
+      color: #2a1d12;
     }
 
     /* Batch Stem Manager Modal */
@@ -720,7 +726,9 @@
       gap: 0.7rem;
     }
     body.light-theme .batch-modal-card {
-      background: #ffffff;
+      background: #eee0c8;
+      border-color: #bfa37a;
+      color: #2a1d12;
     }
     .batch-song-list {
       flex: 1;
@@ -730,6 +738,77 @@
       min-height: 220px;
       max-height: 46vh;
       background: rgba(0, 0, 0, 0.18);
+    }
+    body.light-theme .batch-song-list {
+      background: #f6eedf;
+      border-color: #c2a77f;
+    }
+    body.light-theme .batch-song-row {
+      border-bottom-color: rgba(92, 61, 30, 0.12);
+    }
+    body.light-theme .batch-song-row:hover {
+      background: rgba(92, 61, 30, 0.06);
+    }
+    body.light-theme #batch-search-input,
+    body.light-theme #shift-custom-input {
+      background: #f6eedf !important;
+      border-color: #bfa37a !important;
+      color: #2a1d12 !important;
+    }
+
+    /* Warm parchment light theme for ALL inline-styled modals (Lyrics, Metadata, Manual Align) */
+    body.light-theme #lyrics-search-modal,
+    body.light-theme #edit-metadata-modal,
+    body.light-theme #lyrics-align-modal {
+      background: rgba(42, 29, 18, 0.5) !important;
+    }
+    body.light-theme #lyrics-search-modal > div,
+    body.light-theme #edit-metadata-modal > div,
+    body.light-theme #lyrics-align-modal > div {
+      background: #eee0c8 !important;
+      border-color: #bfa37a !important;
+      color: #2a1d12 !important;
+      box-shadow: 0 20px 40px rgba(42, 29, 18, 0.28) !important;
+    }
+    body.light-theme #lyrics-search-modal h3,
+    body.light-theme #edit-metadata-modal h3,
+    body.light-theme #lyrics-align-modal h3 {
+      color: #2a1d12 !important;
+    }
+    body.light-theme #lyrics-search-modal .path-input,
+    body.light-theme #edit-metadata-modal .path-input,
+    body.light-theme #lyrics-align-modal .path-input,
+    body.light-theme #lyrics-search-modal textarea,
+    body.light-theme #lyrics-align-modal textarea {
+      background: #f6eedf !important;
+      border-color: #bfa37a !important;
+      color: #2a1d12 !important;
+    }
+    body.light-theme #lyrics-search-modal #lrc-offset-toolbar,
+    body.light-theme #lyrics-search-modal > div > div:last-child,
+    body.light-theme #lyrics-search-modal > div > div > div:first-of-type {
+      background: rgba(92, 61, 30, 0.06) !important;
+      border-color: rgba(92, 61, 30, 0.18) !important;
+    }
+    body.light-theme #lyrics-search-modal .btn-secondary,
+    body.light-theme #edit-metadata-modal .btn-secondary,
+    body.light-theme #lyrics-align-modal .btn-secondary {
+      background: #f5ecda !important;
+      border-color: #bfa37a !important;
+      color: #2a1d12 !important;
+    }
+    body.light-theme #lyrics-search-modal #submit-search-lyrics-btn {
+      background: #2563eb !important;
+      border-color: #1d4ed8 !important;
+      color: #ffffff !important;
+    }
+    body.light-theme #lyrics-search-modal #btn-snap-playhead {
+      background: #d1fae5 !important;
+      border-color: #10b981 !important;
+      color: #065f46 !important;
+    }
+    body.light-theme #lyrics-search-modal #lyrics-format-banner {
+      color: #2a1d12 !important;
     }
     .batch-song-row {
       display: grid;
