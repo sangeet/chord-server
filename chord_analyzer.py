@@ -55,6 +55,189 @@ def friendly_chord_name(chord_str):
     res = res.replace(':min6', 'm6').replace(':maj6', '6').replace(':hdim7', 'm7b5')
     return res
 
+
+def _parse_chord_root_quality(chord_str):
+    """Parse e.g. 'D#m7' -> (3, 'm7'). Returns (None, None) if unparseable."""
+    if not chord_str or '/' in chord_str or chord_str in ('N', 'X', 'N.C.'):
+        return None, None
+    import re
+    m = re.match(r'^([A-G]#?)(.*)$', chord_str)
+    if not m or m.group(1) not in ROOT_LIST:
+        return None, None
+    return ROOT_LIST.index(m.group(1)), m.group(2)
+
+
+def _chord_triad_pcs(root_idx, quality):
+    """Return pitch-class set for the basic triad of a chord."""
+    is_min = quality.startswith('m') and not quality.startswith('maj')
+    if 'dim' in quality:
+        return {root_idx, (root_idx + 3) % 12, (root_idx + 6) % 12}
+    if 'aug' in quality:
+        return {root_idx, (root_idx + 4) % 12, (root_idx + 8) % 12}
+    if 'sus2' in quality:
+        return {root_idx, (root_idx + 2) % 12, (root_idx + 7) % 12}
+    if 'sus4' in quality:
+        return {root_idx, (root_idx + 5) % 12, (root_idx + 7) % 12}
+    third = 3 if is_min else 4
+    return {root_idx, (root_idx + third) % 12, (root_idx + 7) % 12}
+
+
+def smooth_raw_chords(raw_chords, min_flicker_sec=0.85, same_root_sec=0.95):
+    """
+    Merge consecutive identical chords and remove short BTC flicker artifacts:
+    - Sandwiched flickers: A -> B -> A where B < min_flicker_sec collapses to A
+    - Brief same-root quality flickers: e.g. F (0.5s) -> F7 (2.0s) keeps F7
+    """
+    if not raw_chords:
+        return []
+
+    def _merge(seq):
+        out = []
+        for c in seq:
+            if not c.get('chord'):
+                continue
+            if out and out[-1]['chord'] == c['chord']:
+                out[-1]['end'] = round(max(out[-1]['end'], c['end']), 2)
+            else:
+                out.append(dict(c))
+        return out
+
+    chords = _merge(raw_chords)
+
+    # Pass 1: collapse A -> B -> A where B is brief
+    changed = True
+    while changed and len(chords) >= 3:
+        changed = False
+        new_list = [chords[0]]
+        i = 1
+        while i < len(chords) - 1:
+            prev_c = new_list[-1]
+            cur_c = chords[i]
+            next_c = chords[i + 1]
+            dur_cur = cur_c['end'] - cur_c['start']
+            if prev_c['chord'] == next_c['chord'] and dur_cur < min_flicker_sec:
+                prev_c['end'] = round(next_c['end'], 2)
+                i += 2
+                changed = True
+                continue
+            # Same root brief prefix flicker (e.g. D# (0.4s) -> D#7 (2.0s) or G (0.6s) -> Gm (0.7s))
+            r_cur, _ = _parse_chord_root_quality(cur_c['chord'])
+            r_next, _ = _parse_chord_root_quality(next_c['chord'])
+            if r_cur is not None and r_cur == r_next and dur_cur < same_root_sec and (next_c['end'] - next_c['start']) >= dur_cur * 0.9:
+                next_c = dict(next_c)
+                next_c['start'] = cur_c['start']
+                chords[i + 1] = next_c
+                i += 1
+                changed = True
+                continue
+            new_list.append(cur_c)
+            i += 1
+        if i < len(chords):
+            new_list.append(chords[-1])
+        chords = _merge(new_list)
+
+    return chords
+
+
+def detect_slash_chords(raw_chords, y, sr, hop_length=512):
+    """
+    Conservative walking-bass / first-inversion slash-chord post-processor.
+    Specifically targets the classic BTC failure mode where a short passing chord
+    with a stepwise bass line (e.g. Ab -> [Eb/G] -> Fm7) gets misclassified as the
+    bass note's own chord (Gm or G).
+
+    Rewrites ONLY when ALL conditions hold:
+      1. The segment is a passing chord (0.45s <= dur <= 1.85s) whose root B is
+         the detected bass note.
+      2. B moves stepwise between the previous chord root and next chord root
+         (descending or ascending by 1-2 semitones to/from neighbors).
+      3. A chord P from the recent progression (within last 4 chords) has B as its
+         major or minor 3rd (first inversion, e.g. Eb -> G), and upper chroma
+         supports P at least competitively with BTC's root chord.
+    """
+    if not raw_chords or len(raw_chords) < 3 or len(y) < sr:
+        return raw_chords
+
+    bass_cqt = np.abs(librosa.cqt(
+        y, sr=sr, fmin=librosa.note_to_hz('C1'), n_bins=24, bins_per_octave=12, hop_length=hop_length
+    ))
+    bass_chroma = bass_cqt.reshape(2, 12, -1).max(axis=0)
+
+    upper_cqt = np.abs(librosa.cqt(
+        y, sr=sr, fmin=librosa.note_to_hz('C3'), n_bins=36, bins_per_octave=12, hop_length=hop_length
+    ))
+    upper_chroma = upper_cqt.reshape(3, 12, -1).mean(axis=0)
+
+    n_frames = bass_chroma.shape[1]
+    frame_sec = hop_length / float(sr)
+
+    def _pc_dist_mod12(a, b):
+        d = (a - b) % 12
+        return min(d, 12 - d)
+
+    def _triad_score(vec, pcs):
+        in_sum = sum(vec[p] for p in pcs) / max(1, len(pcs))
+        out_pcs = [p for p in range(12) if p not in pcs]
+        out_sum = sum(vec[p] for p in out_pcs) / max(1, len(out_pcs))
+        return in_sum - 0.85 * out_sum
+
+    refined = [dict(c) for c in raw_chords]
+    for idx in range(1, len(raw_chords) - 1):
+        seg = raw_chords[idx]
+        dur = seg['end'] - seg['start']
+        if dur < 0.45 or dur > 1.85:
+            continue
+
+        root_idx, quality = _parse_chord_root_quality(seg['chord'])
+        if root_idx is None:
+            continue
+
+        prev_r, _ = _parse_chord_root_quality(raw_chords[idx - 1]['chord'].split('/')[0])
+        next_r, _ = _parse_chord_root_quality(raw_chords[idx + 1]['chord'].split('/')[0])
+        if prev_r is None or next_r is None:
+            continue
+
+        # Stepwise bass-line check (e.g. Ab(8) -> G(7) -> F(5), or F(5) -> G(7) -> Ab(8))
+        d_prev = (root_idx - prev_r) % 12
+        d_next = (next_r - root_idx) % 12
+        descending = d_prev in (10, 11) and d_next in (10, 11)  # down 1-2 each step
+        ascending = d_prev in (1, 2) and d_next in (1, 2)       # up 1-2 each step
+        if not (descending or ascending):
+            continue
+
+        f0 = max(0, min(n_frames - 1, int(seg['start'] / frame_sec)))
+        f1 = max(f0 + 1, min(n_frames, int(seg['end'] / frame_sec)))
+        b_vec = bass_chroma[:, f0:f1].mean(axis=1)
+        u_vec = upper_chroma[:, f0:f1].mean(axis=1)
+
+        # Confirm the bass note is genuinely near root_idx (not a stray misread)
+        bass_pc = int(np.argmax(b_vec))
+        if bass_pc != root_idx and _pc_dist_mod12(bass_pc, root_idx) > 0:
+            continue
+
+        # Search recent chords (last 4) for a major/minor triad whose 3rd == root_idx
+        best_alt = None
+        best_score = -1e9
+        cur_score = _triad_score(u_vec, _chord_triad_pcs(root_idx, quality))
+
+        for back in range(max(0, idx - 4), idx):
+            pr, pq = _parse_chord_root_quality(raw_chords[back]['chord'].split('/')[0])
+            if pr is None or pr == root_idx:
+                continue
+            is_min = pq.startswith('m') and not pq.startswith('maj')
+            third_pc = (pr + (3 if is_min else 4)) % 12
+            if third_pc == root_idx:
+                base_name = f"{ROOT_LIST[pr]}{'m' if is_min else ''}"
+                sc = _triad_score(u_vec, _chord_triad_pcs(pr, 'm' if is_min else ''))
+                if sc > best_score:
+                    best_score = sc
+                    best_alt = base_name
+
+        if best_alt is not None and best_score >= cur_score - 0.12:
+            refined[idx]['chord'] = f"{best_alt}/{ROOT_LIST[root_idx]}"
+
+    return refined
+
 def load_audio_file(audio_path, target_sr=22050):
     """
     Robust audio loader supporting MP3, WAV, FLAC, M4A, AAC, OGG, OPUS, WebM, etc.
@@ -189,6 +372,13 @@ class ChordAnalyzer:
                                 'chord': chord_name
                             })
                         break
+
+        # 4b. Smooth short BTC flickers & detect bass-note slash-chord inversions
+        raw_chords = smooth_raw_chords(raw_chords)
+        try:
+            raw_chords = detect_slash_chords(raw_chords, y, sr)
+        except Exception as e:
+            print(f"⚠️ Slash-chord post-processing skipped: {e}")
 
         # 5. Quantize chords into 4-beat musical measures (bars)
         # Suppress redundant cross-bar repetitions (only display actual harmonic changes)
