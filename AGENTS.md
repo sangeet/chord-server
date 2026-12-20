@@ -12,6 +12,7 @@ Self-hosted LAN web application for offline neural chord recognition (BTC), voca
   # Python 3.11/3.12: pip install onnx2torch
   # Python 3.13+:     pip install onnx2torch-py313
   ```
+- **Pre-download all models during setup:** `python3 scripts/download_models.py` (verifies bundled BTC weights and caches `UVR-MDX-NET-Inst_HQ_3.onnx` + Meta `MMS_FA` so users never hit failed downloads mid-session).
 - **Start server:** `./start.sh` (or `python3 server.py`), listening on `0.0.0.0:8085`.
 - **Optional systemd wrapper:** `chord-server` (Linux `systemctl --user`, `chord-finder.service`).
 - **Reloading:** Backend (`*.py`) changes require restarting the server. `index.html`, `static/style.css`, and `static/app.js` are served dynamically — always bump the `?v=...` cache-buster in `index.html` when changing `static/*`.

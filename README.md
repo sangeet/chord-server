@@ -4,6 +4,8 @@ A self-hosted LAN web app for musicians to analyze local audio files or YouTube 
 
 Everything runs locally on **CPU** (Linux & macOS).
 
+> **Deep dive:** See **[docs/FEATURES.md](docs/FEATURES.md)** for the full architecture diagram, pipeline breakdown, and feature showcase.
+
 ---
 
 ## Features
@@ -36,7 +38,7 @@ Verify with `ffmpeg -version`.
 
 If you use an AI coding agent (Antigravity, Claude Code, Codex, Cursor, etc.), you can hand it this repo directly:
 
-> "Set up and start Offline Chord Finder on this machine following `README.md` and `AGENTS.md`. Make sure `ffmpeg` is installed, create a Python virtual environment (prefer Python 3.11 or 3.12), install `requirements.txt` and `audio-separator` using the `--no-deps` ONNX wheel recipe so `diffq` doesn't fail to compile, and start the server with `./start.sh`."
+> "Set up and start Offline Chord Finder on this machine following `README.md` and `AGENTS.md`. Make sure `ffmpeg` is installed, create a Python virtual environment (prefer Python 3.11 or 3.12), install `requirements.txt` and `audio-separator` using the `--no-deps` ONNX wheel recipe so `diffq` doesn't fail to compile, run `python3 scripts/download_models.py` to pre-download all models, and start the server with `./start.sh`."
 
 ---
 
@@ -63,7 +65,10 @@ pip install onnx2torch
 # On Python 3.13 / 3.14 instead:
 # pip install onnx2torch-py313
 
-# 5. Start the server (binds to 0.0.0.0:8085 for LAN access)
+# 5. Pre-download ALL models up front (no mid-session downloads later!)
+python3 scripts/download_models.py
+
+# 6. Start the server (binds to 0.0.0.0:8085 for LAN access)
 chmod +x start.sh
 ./start.sh
 ```

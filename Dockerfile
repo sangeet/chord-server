@@ -19,6 +19,9 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY . .
 
+# Pre-download stem & lyric alignment models at build time for reliable offline startup
+RUN python scripts/download_models.py
+
 EXPOSE 8085
 
 CMD ["python", "server.py"]
