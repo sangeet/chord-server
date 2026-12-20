@@ -369,19 +369,24 @@ function updateFilterCounts() {
   const favs = librarySongs.filter(s => s.is_favorite).length;
   const all = librarySongs.length;
   const yt = librarySongs.filter(s => s.is_youtube).length;
+  const stems = librarySongs.filter(s => s.has_stems).length;
 
   const favCountEl = document.getElementById('fav-count');
   const allCountEl = document.getElementById('all-count');
   const ytCountEl = document.getElementById('yt-count');
+  const stemsCountEl = document.getElementById('stems-count');
 
   if (favCountEl) favCountEl.textContent = favs;
   if (allCountEl) allCountEl.textContent = all;
   if (ytCountEl) ytCountEl.textContent = yt;
+  if (stemsCountEl) stemsCountEl.textContent = stems;
 
   // Sub-counts within the current Level 1 main group
   let groupSongs = librarySongs;
   if (currentFilter === 'favorites') {
     groupSongs = librarySongs.filter(s => s.is_favorite);
+  } else if (currentFilter === 'stems') {
+    groupSongs = librarySongs.filter(s => s.has_stems);
   } else if (currentFilter === 'youtube') {
     groupSongs = librarySongs.filter(s => s.is_youtube);
   }
@@ -466,6 +471,8 @@ function applyLibraryFilters() {
   // Level 1: Main Group
   if (currentFilter === 'favorites') {
     filtered = filtered.filter(s => s.is_favorite);
+  } else if (currentFilter === 'stems') {
+    filtered = filtered.filter(s => s.has_stems);
   } else if (currentFilter === 'youtube') {
     filtered = filtered.filter(s => s.is_youtube);
   }
@@ -499,6 +506,13 @@ function renderSongList(songs) {
           <div style="font-size: 1.6rem; margin-bottom: 0.5rem;">⭐</div>
           No favorite songs matching filter.<br>
           Click <b>☆</b> on any song or switch to <b>All</b> to pick songs!
+        </div>`;
+    } else if (currentFilter === 'stems') {
+      songListEl.innerHTML = `
+        <div style="text-align: center; color: var(--text-muted); font-size: 0.85rem; padding: 2.5rem 1rem; line-height: 1.5;">
+          <div style="font-size: 1.6rem; margin-bottom: 0.5rem;">🎚️</div>
+          No songs with separated stems match this filter.<br>
+          Open <b>⋮ → Batch Stem Manager</b> to separate songs!
         </div>`;
     } else if (currentFilter === 'youtube') {
       songListEl.innerHTML = `
