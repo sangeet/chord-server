@@ -527,11 +527,8 @@ function renderSongList(songs) {
           ${s.is_favorite ? '⭐ ' : ''}${escapeHtml(s.title || s.filename)}
         </div>
         <div style="display: flex; gap: 0.25rem; align-items: center; flex-shrink: 0;">
-          <button class="star-btn ${s.is_favorite ? 'favorited' : ''}" data-song-id="${s.song_id}" title="${s.is_favorite ? 'Remove Favorite' : 'Mark as Favorite'}" style="background:none; border:none; cursor:pointer; font-size: 0.85rem; color: ${s.is_favorite ? '#f59e0b' : 'var(--text-muted)'}; padding: 0 2px;">
+          <button class="star-btn ${s.is_favorite ? 'favorited' : ''}" data-song-id="${s.song_id}" title="${s.is_favorite ? 'Remove Favorite' : 'Mark as Favorite'}" style="background:none; border:none; cursor:pointer; font-size: 1.1rem; line-height: 1; color: ${s.is_favorite ? '#f59e0b' : 'var(--text-muted)'}; padding: 0 3px;">
             ${s.is_favorite ? '★' : '☆'}
-          </button>
-          <button class="delete-song-btn" data-song-id="${s.song_id}" title="Delete Song from Library" style="background:none; border:none; cursor:pointer; font-size: 0.78rem; opacity: 0.5; padding: 0 2px;">
-            🗑️
           </button>
         </div>
       </div>

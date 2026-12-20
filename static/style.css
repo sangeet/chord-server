@@ -260,41 +260,30 @@
       color: #2a1d12;
       border: 1px solid #c8b08a;
     }
-    body.light-theme .song-badge[style*="#34d399"] {
-      color: #234725 !important;
-      background: #d9e4d2 !important;
-      border-color: #9ab38f !important;
-    }
-    body.light-theme .song-badge[style*="#fbbf24"] {
+    body.light-theme .song-badge[style*="#34d399"],
+    body.light-theme .song-badge[style*="#fbbf24"],
+    body.light-theme .song-badge[style*="#a78bfa"],
+    body.light-theme .song-badge[style*="#38bdf8"] {
       color: #6b4010 !important;
       background: #ecdbb8 !important;
       border-color: #bfa068 !important;
-    }
-    body.light-theme .song-badge[style*="#a78bfa"] {
-      color: #442b5e !important;
-      background: #dfd4e4 !important;
-      border-color: #a893b8 !important;
-    }
-    body.light-theme .song-badge[style*="#38bdf8"] {
-      color: #1d4357 !important;
-      background: #d2dfe6 !important;
-      border-color: #8faab8 !important;
     }
     body.light-theme .sidebar-song-item.active {
       background: rgba(180, 101, 21, 0.16);
       border-color: #b46515;
     }
     body.light-theme .star-btn {
-      color: #6b4f35 !important;
-      font-size: 0.95rem !important;
+      color: #5c4028 !important;
+      font-size: 1.15rem !important;
+      line-height: 1;
     }
     body.light-theme .star-btn.favorited {
-      color: #b45309 !important;
+      color: #9a4306 !important;
       text-shadow: 0 1px 0 rgba(92, 47, 5, 0.25);
     }
-    body.light-theme .delete-song-btn {
-      opacity: 0.85 !important;
-      filter: brightness(0.82) contrast(1.18);
+    .star-btn {
+      font-size: 1.1rem !important;
+      line-height: 1;
     }
     body.light-theme .sidebar-song-item .song-badge {
       filter: contrast(1.06);
