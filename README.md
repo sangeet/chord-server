@@ -9,17 +9,17 @@
 
 1. Start the local server:
    ```bash
-   cd /home/khatri/.gemini/antigravity/scratch/offline-chord-finder
+   cd /home/khatri/Projects/music/offline-chord-finder
    python3 server.py
    ```
-2. Open your browser at [http://localhost:8080](http://localhost:8080).
+2. Open your browser at [http://localhost:8085](http://localhost:8085).
 3. Drag and drop any `.mp3`, `.wav`, or `.flac` song.
 4. The BTC model will transcribe the chords and measures, then present them in the interactive Ultimate Guitar chart where you can listen, click to seek, and type lyrics!
 
 ### Option 2: Open directly in your browser
 Open `index.html` directly in Chrome, Firefox, Edge, or Brave:
 ```bash
-google-chrome /home/khatri/.gemini/antigravity/scratch/offline-chord-finder/index.html
+google-chrome /home/khatri/Projects/music/offline-chord-finder/index.html
 ```
 
 ## Quick Test File Included
