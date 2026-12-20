@@ -177,6 +177,16 @@
     body.light-theme textarea::placeholder {
       color: #826549 !important;
     }
+    body.light-theme .btn-secondary,
+    body.light-theme #omni-file-label {
+      background: #f5ecda !important;
+      border-color: #bfa37a !important;
+      color: #2a1d12 !important;
+    }
+    body.light-theme .btn-secondary:hover,
+    body.light-theme #omni-file-label:hover {
+      background: #e6d5b8 !important;
+    }
     body.light-theme .btn-micro {
       color: #2a1d12;
       border-color: #c2a77f;
