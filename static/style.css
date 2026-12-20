@@ -257,6 +257,23 @@
       background: rgba(180, 101, 21, 0.16);
       border-color: #b46515;
     }
+    body.light-theme .star-btn {
+      color: #6b4f35 !important;
+      font-size: 0.95rem !important;
+    }
+    body.light-theme .star-btn.favorited {
+      color: #b45309 !important;
+      text-shadow: 0 1px 0 rgba(92, 47, 5, 0.25);
+    }
+    body.light-theme .delete-song-btn {
+      opacity: 0.72 !important;
+    }
+    body.light-theme #header-fav-btn.active,
+    body.light-theme #header-fav-btn[style*="f59e0b"] {
+      color: #92400e !important;
+      background: #f5dfb8 !important;
+      border-color: #b46515 !important;
+    }
     body.light-theme .ug-empty-dropzone,
     body.light-theme .ug-word-dropzone,
     body.light-theme .ug-empty-lyric-hint,
