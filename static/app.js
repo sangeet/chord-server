@@ -554,12 +554,6 @@ function renderSongList(songs) {
       await toggleSongFavorite(s.song_id);
     });
 
-    const delBtn = item.querySelector('.delete-song-btn');
-    delBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      deleteSong(s.song_id, s.title || s.filename);
-    });
-
     item.addEventListener('click', () => {
       loadCachedSongById(s.song_id);
       if (window.innerWidth <= 899 && libraryPanel.classList.contains('open')) {
