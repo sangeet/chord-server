@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261220q">
+  <link rel="stylesheet" href="/static/style.css?v=20261220r">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -179,8 +179,10 @@
         </div>
       </header>
 
-      <!-- Native audio element for playback -->
+      <!-- Native audio element (master clock) + preloaded hidden stem players for instant 0ms switching -->
       <audio id="native-audio" preload="auto"></audio>
+      <audio id="stem-audio-vox" preload="auto" muted style="display:none;"></audio>
+      <audio id="stem-audio-bg" preload="auto" muted style="display:none;"></audio>
 
       <!-- Main Open Workspace (Matching Inner Chart View) -->
       <main class="sheet-wrapper" id="player-section">
@@ -526,6 +528,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261220q" defer></script>
+<script src="/static/app.js?v=20261220r" defer></script>
 </body>
 </html>

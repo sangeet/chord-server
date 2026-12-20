@@ -2734,6 +2734,11 @@ async function refreshStemStatus(songId) {
     const status = await res.json();
     if (!currentSong || currentSong.song_id !== songId) return;
     setStemButtonsUI(status);
+    if (status.available) {
+      preloadHiddenStems(songId, status);
+    } else {
+      unloadHiddenStems();
+    }
     if (status.in_progress) {
       stemPollTimer = setTimeout(() => refreshStemStatus(songId), 1500);
     }
@@ -2742,39 +2747,115 @@ async function refreshStemStatus(songId) {
   }
 }
 
+const stemVoxAudio = document.getElementById('stem-audio-vox');
+const stemBgAudio = document.getElementById('stem-audio-bg');
+let stemsPreloadedForSongId = null;
+
+function applyStemMuteState() {
+  const ready = Boolean(currentStemStatus && currentStemStatus.available && stemsPreloadedForSongId === currentSong?.song_id);
+  if (!ready || currentStemMode === 'full') {
+    nativeAudio.muted = false;
+    if (stemVoxAudio) stemVoxAudio.muted = true;
+    if (stemBgAudio) stemBgAudio.muted = true;
+  } else if (currentStemMode === 'vocals') {
+    nativeAudio.muted = true;
+    if (stemVoxAudio) stemVoxAudio.muted = false;
+    if (stemBgAudio) stemBgAudio.muted = true;
+  } else {
+    nativeAudio.muted = true;
+    if (stemVoxAudio) stemVoxAudio.muted = true;
+    if (stemBgAudio) stemBgAudio.muted = false;
+  }
+}
+
+function unloadHiddenStems() {
+  stemsPreloadedForSongId = null;
+  [stemVoxAudio, stemBgAudio].forEach(el => {
+    if (!el) return;
+    el.pause();
+    el.muted = true;
+    el.removeAttribute('src');
+    el.load();
+  });
+  nativeAudio.muted = false;
+}
+
+function preloadHiddenStems(songId, status) {
+  if (!songId || !status?.available || !stemVoxAudio || !stemBgAudio) {
+    unloadHiddenStems();
+    return;
+  }
+  if (stemsPreloadedForSongId === songId) return;
+  stemsPreloadedForSongId = songId;
+  stemVoxAudio.muted = true;
+  stemBgAudio.muted = true;
+  stemVoxAudio.src = status.vocals_url;
+  stemBgAudio.src = status.instrumental_url;
+  stemVoxAudio.playbackRate = nativeAudio.playbackRate || 1;
+  stemBgAudio.playbackRate = nativeAudio.playbackRate || 1;
+  stemVoxAudio.load();
+  stemBgAudio.load();
+  const syncNow = () => {
+    const t = nativeAudio.currentTime || 0;
+    try { stemVoxAudio.currentTime = t; } catch (_) {}
+    try { stemBgAudio.currentTime = t; } catch (_) {}
+    if (!nativeAudio.paused && !nativeAudio.ended) {
+      stemVoxAudio.play().catch(() => {});
+      stemBgAudio.play().catch(() => {});
+    }
+  };
+  stemVoxAudio.addEventListener('loadedmetadata', syncNow, { once: true });
+  stemBgAudio.addEventListener('loadedmetadata', syncNow, { once: true });
+  applyStemMuteState();
+}
+
+function syncHiddenStems(forceSeek = false) {
+  if (!stemsPreloadedForSongId || stemsPreloadedForSongId !== currentSong?.song_id) return;
+  const t = nativeAudio.currentTime || 0;
+  [stemVoxAudio, stemBgAudio].forEach(el => {
+    if (!el || el.readyState < 1) return;
+    if (el.playbackRate !== nativeAudio.playbackRate) {
+      el.playbackRate = nativeAudio.playbackRate;
+    }
+    const drift = Math.abs((el.currentTime || 0) - t);
+    if (forceSeek || drift > 0.12) {
+      try { el.currentTime = t; } catch (_) {}
+    }
+    if (nativeAudio.paused || nativeAudio.ended) {
+      if (!el.paused) el.pause();
+    } else if (el.paused) {
+      el.play().catch(() => {});
+    }
+  });
+}
+
+nativeAudio.addEventListener('play', () => syncHiddenStems(true));
+nativeAudio.addEventListener('pause', () => syncHiddenStems(false));
+nativeAudio.addEventListener('ended', () => syncHiddenStems(false));
+nativeAudio.addEventListener('seeked', () => syncHiddenStems(true));
+nativeAudio.addEventListener('ratechange', () => syncHiddenStems(false));
+nativeAudio.addEventListener('timeupdate', () => syncHiddenStems(false));
+
 function switchStemMode(mode) {
   if (!currentSong || !currentSong.audio_url) return;
   if (mode === currentStemMode) return;
   if (mode !== 'full' && (!currentStemStatus || !currentStemStatus.available)) return;
 
-  const targetUrl =
-    mode === 'full'
-      ? currentSong.audio_url
-      : mode === 'vocals'
-        ? currentStemStatus.vocals_url
-        : currentStemStatus.instrumental_url;
-  if (!targetUrl) return;
-
-  const wasPlaying = !nativeAudio.paused && !nativeAudio.ended;
-  const savedTime = nativeAudio.currentTime || 0;
-  const savedRate = nativeAudio.playbackRate || 1;
-
   currentStemMode = mode;
   setStemButtonsUI(currentStemStatus);
 
-  const onLoaded = () => {
-    nativeAudio.removeEventListener('loadedmetadata', onLoaded);
-    nativeAudio.playbackRate = savedRate;
-    try {
-      nativeAudio.currentTime = Math.min(savedTime, isFinite(nativeAudio.duration) ? nativeAudio.duration : savedTime);
-    } catch (_) {}
-    if (wasPlaying) {
-      nativeAudio.play().catch(() => {});
-    }
-  };
-  nativeAudio.addEventListener('loadedmetadata', onLoaded);
-  nativeAudio.src = targetUrl;
-  nativeAudio.load();
+  // Instant 0ms mute/unmute switch when stems are preloaded
+  if (stemsPreloadedForSongId === currentSong.song_id) {
+    syncHiddenStems(false);
+    applyStemMuteState();
+    return;
+  }
+
+  // Fallback if stems aren't preloaded yet
+  if (currentStemStatus?.available) {
+    preloadHiddenStems(currentSong.song_id, currentStemStatus);
+    applyStemMuteState();
+  }
 }
 
 ['stem-btn-full', 'stem-btn-vocals', 'stem-btn-instrumental'].forEach(id => {
@@ -2809,6 +2890,11 @@ document.getElementById('btn-separate-stems')?.addEventListener('click', async (
     }
     const status = await res.json();
     setStemButtonsUI(status);
+    if (status.available) {
+      preloadHiddenStems(songId, status);
+    } else {
+      unloadHiddenStems();
+    }
     if (status.in_progress) {
       stemPollTimer = setTimeout(() => refreshStemStatus(songId), 1500);
     }
