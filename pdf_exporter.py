@@ -107,11 +107,13 @@ def _detect_section_break_times(song_data: Dict) -> List[float]:
 
 def _group_bars_into_rows(bars: List[Dict], section_breaks: List[float] = None) -> List[Dict]:
     """
-    Build clean Sheet-view-style rows:
+    Compact, human-readable Sheet/PDF rows:
       - Consecutive chord-only bars are packed together (skipping empty gap bars)
-        and rendered as tidy horizontal lines of up to 4 chords each.
-      - Lyric bars stay 1 row per bar (matching Sheet view) with extra paragraph
-        spacing on musical gaps >= 2.5s OR detected chorus/verse transitions.
+        and rendered as tidy horizontal lines of up to 6 chords each.
+      - Lyric bars with NO new chord change are MERGED onto the previous lyric line
+        (e.g. 'On a' + 'dark desert highway,' -> ONE line 'On a dark desert highway,'),
+        breaking only on a new chord change, a musical gap >= 2.5s, or a detected
+        chorus/verse section break.
     """
     rows: List[Dict] = []
     chord_buf: List[Dict] = []
@@ -150,7 +152,16 @@ def _group_bars_into_rows(bars: List[Dict], section_breaks: List[float] = None) 
         else:
             gap_before = has_gap or is_section_break or (prev_type == 'chords')
             flush_chords()
-            rows.append({'type': 'lyric', 'bars': [b], 'gap': gap_before})
+            # Merge onto previous lyric line when there is NO chord change and NO break
+            if (
+                not has_chords
+                and not gap_before
+                and rows
+                and rows[-1]['type'] == 'lyric'
+            ):
+                rows[-1]['bars'].append(b)
+            else:
+                rows.append({'type': 'lyric', 'bars': [b], 'gap': gap_before})
             prev_type = 'lyrics'
 
         prev_end = end
@@ -242,9 +253,9 @@ def build_chord_sheet_pdf(
             ]
             if not tokens:
                 continue
-            # Pack cleanly at 4 chords per line (compact, matches Sheet view intro blocks)
-            for i in range(0, len(tokens), 4):
-                line_txt = "   ".join(tokens[i:i + 4])
+            # Pack cleanly at 6 chords per line (compact, matches Sheet view intro blocks)
+            for i in range(0, len(tokens), 6):
+                line_txt = "   ".join(tokens[i:i + 6])
                 if y < margin_bottom + 14:
                     new_page()
                 c.setFont('Courier-Bold', font_size)
@@ -253,10 +264,16 @@ def build_chord_sheet_pdf(
                 y -= 12.5
             continue
 
-        # Single lyric bar row — matches Sheet view line-for-line
-        b = row['bars'][0]
-        lyr = _safe_ascii((b.get('lyrics') or '').strip())
-        chs = [format_chord(ch, transpose=transpose, mode=mode, simplify=simplify) for ch in (b.get('chords') or [])]
+        # Merged lyric line — join bars that have no chord change onto one crisp line
+        lyr_parts = []
+        chs = []
+        for b in row['bars']:
+            part_l = _safe_ascii((b.get('lyrics') or '').strip())
+            if part_l:
+                lyr_parts.append(part_l)
+            for ch in (b.get('chords') or []):
+                chs.append(format_chord(ch, transpose=transpose, mode=mode, simplify=simplify))
+        lyr = " ".join(lyr_parts)
         ch_str = "  ".join(chs)
 
         col_w = max(len(lyr), len(ch_str))
