@@ -34,8 +34,6 @@ flowchart LR
 - Warm parchment light theme and dark theme with high-contrast monochrome badges.
 - Automatic background vocal separation starts right after importing any song while keeping chords and playback immediately usable.
 
-![Song library sidebar with filters, badges, and quick switching](screenshots/09-library-sidebar.webp)
-
 ### 2. Sheet View, Formatting & Direct Vector PDF Export
 - Compact, readable layout with auto-detected verse/chorus paragraph breaks, held active chord highlighting, `Plain` / `ChordPro` views, `A-/A+` live scaling, **Simplify Chords** toggle, `Copy`, `Print`, and direct server-side **ReportLab vector PDF export** (works reliably on both desktop and iOS Safari).
 
