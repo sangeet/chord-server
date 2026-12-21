@@ -1,10 +1,12 @@
 """
 Vocal / Instrumental Stem Separation for Offline Chord Finder.
 
-Uses ONNX MDX-Net via audio-separator on CPU (fast & lightweight on Ryzen CPUs
-without requiring CUDA/ROCm). Stems are cached as 96k Opus files under:
+Uses the vocals-first ONNX MDX-Net model (UVR-MDX-NET-Voc_FT.onnx) via
+audio-separator on CPU (fast & lightweight without requiring CUDA/ROCm).
+Stems are cached as 96k Opus files under:
     library/stems/<song_id>/vocals.opus
     library/stems/<song_id>/instrumental.opus
+alongside meta.json recording which model produced them.
 """
 
 import os
@@ -18,15 +20,12 @@ import time
 from typing import Dict, Optional
 
 import library_manager as lm
+from config import DEFAULT_STEM_MODEL, MODEL_CACHE_DIR
 
 STEMS_DIR = os.path.join(lm.LIBRARY_DIR, "stems")
 os.makedirs(STEMS_DIR, exist_ok=True)
 
-MODEL_CACHE_DIR = os.environ.get(
-    "AUDIO_SEPARATOR_MODEL_DIR",
-    os.path.expanduser("~/.cache/audio-separator-models"),
-)
-DEFAULT_MODEL = os.environ.get("CHORD_STEM_MODEL", "UVR-MDX-NET-Inst_HQ_3.onnx")
+DEFAULT_MODEL = DEFAULT_STEM_MODEL
 
 _state_lock = threading.Lock()
 _jobs: Dict[str, Dict] = {}
@@ -56,10 +55,11 @@ def get_stem_paths(song_id: str) -> Dict[str, str]:
 
 
 def get_stem_status(song_id: str) -> Dict:
-    paths = get_stem_paths(song_id)
-    has_vocals = os.path.isfile(paths["vocals"]) and os.path.getsize(paths["vocals"]) > 0
-    has_inst = os.path.isfile(paths["instrumental"]) and os.path.getsize(paths["instrumental"]) > 0
-    available = has_vocals and has_inst
+    state = lm.get_stem_cache_state(song_id)
+    has_vocals = state["has_vocals"]
+    has_inst = state["has_instrumental"]
+    available = state["current"]
+    stale = state["has_files"] and not available
 
     with _state_lock:
         job = dict(_jobs.get(song_id, {}))
@@ -70,22 +70,37 @@ def get_stem_status(song_id: str) -> Dict:
     if in_progress and started_at:
         elapsed = round(time.time() - started_at, 1)
 
+    if in_progress:
+        stage = job.get("stage") or "Separating..."
+        progress = job.get("progress", 0)
+    elif available:
+        stage = "Ready"
+        progress = 100
+    elif stale:
+        stage = "Stale stems (model changed)"
+        progress = 0
+    else:
+        stage = job.get("stage") if job.get("error") else "Not separated"
+        progress = 0
+
     return {
         "song_id": song_id,
         "available": available,
+        "stale": stale,
         "vocals": has_vocals,
         "instrumental": has_inst,
-        "vocals_url": f"/api/songs/{song_id}/stems/vocals" if has_vocals else None,
-        "instrumental_url": f"/api/songs/{song_id}/stems/instrumental" if has_inst else None,
+        "vocals_url": f"/api/songs/{song_id}/stems/vocals" if available else None,
+        "instrumental_url": f"/api/songs/{song_id}/stems/instrumental" if available else None,
         "in_progress": in_progress,
-        "progress": 100 if (available and not in_progress) else job.get("progress", 0),
-        "stage": job.get("stage") or ("Ready" if available else "Not separated"),
+        "progress": progress,
+        "stage": stage,
         "chunk_done": job.get("chunk_done"),
         "chunk_total": job.get("chunk_total"),
         "eta": job.get("eta"),
         "error": job.get("error"),
         "elapsed_sec": elapsed,
         "model": job.get("model") or DEFAULT_MODEL,
+        "stored_model": state["stored_model"],
     }
 
 
@@ -115,6 +130,26 @@ def _find_source_audio(song_id: str) -> Optional[str]:
     return None
 
 
+def _classify_stem_output(path: str) -> str:
+    """Return 'vocals' / 'instrumental' from an audio-separator output filename."""
+    base = os.path.basename(path).lower()
+    if "(no vocals)" in base or "_no_vocals" in base:
+        return "instrumental"
+    paren = re.search(r"\((vocals|instrumental|accompaniment)\)", base)
+    if paren:
+        return "vocals" if paren.group(1) == "vocals" else "instrumental"
+    matches = []
+    for token, stem in (
+        ("_vocals", "vocals"),
+        ("_instrumental", "instrumental"),
+        ("_accompaniment", "instrumental"),
+    ):
+        idx = base.find(token)
+        if idx != -1:
+            matches.append((idx, stem))
+    return min(matches)[1] if matches else ""
+
+
 def _run_separation_worker(source_audio: str, song_dir: str, model_name: str) -> None:
     """Entry point executed inside a subprocess so progress can be streamed & RAM reclaimed."""
     from audio_separator.separator import Separator
@@ -137,10 +172,10 @@ def _run_separation_worker(source_audio: str, song_dir: str, model_name: str) ->
         inst_wav = None
         for fname in output_files:
             full_p = fname if os.path.isabs(fname) else os.path.join(tmp_dir, fname)
-            low = os.path.basename(full_p).lower()
-            if "(vocals)" in low or "_vocals" in low:
+            stem = _classify_stem_output(full_p)
+            if stem == "vocals":
                 vocals_wav = full_p
-            elif "(instrumental)" in low or "_instrumental" in low or "(no vocals)" in low:
+            elif stem == "instrumental":
                 inst_wav = full_p
 
         if not vocals_wav or not inst_wav:
@@ -149,6 +184,7 @@ def _run_separation_worker(source_audio: str, song_dir: str, model_name: str) ->
         print("STEM_STAGE:Encoding Opus stems...", flush=True)
         _transcode_to_opus(vocals_wav, os.path.join(song_dir, "vocals.opus"))
         _transcode_to_opus(inst_wav, os.path.join(song_dir, "instrumental.opus"))
+        lm.write_stem_meta(os.path.basename(os.path.normpath(song_dir)), model_name)
     print("STEM_STAGE:Done", flush=True)
 
 

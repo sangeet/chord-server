@@ -7,14 +7,14 @@ resulting vocal/instrumental stems as FLAC for A/B listening, and records timing
 plus an optional vocal-leak metric for instrumental-only windows.
 
 Examples:
-    # Quick 30s excerpt of Picture to Burn, current model vs BS-Roformer
+    # Quick 30s excerpt of Picture to Burn, new model vs old baseline
     python3 scripts/stem_experiment.py library/audio/e17666af2f19ed0e.opus \
-        --models UVR-MDX-NET-Inst_HQ_3.onnx model_bs_roformer_ep_368_sdr_12.9628.ckpt \
+        --models UVR-MDX-NET-Voc_FT.onnx UVR-MDX-NET-Inst_HQ_3.onnx \
         --start 0 --duration 30 --leak-range 0:9
 
-    # Full-song comparison set
+    # Full-song comparison set (explicit model list)
     python3 scripts/stem_experiment.py song1.opus song2.mp3 \
-        --models model_bs_roformer_ep_368_sdr_12.9628.ckpt
+        --models UVR-MDX-NET-Voc_FT.onnx Kim_Vocal_1.onnx
 
 Outputs go to experiments/stem-runs/<song>/<model>/{vocals,instrumental}.flac
 and experiments/stem-runs/results.json.
@@ -36,11 +36,7 @@ DEFAULT_MODEL_DIR = os.environ.get(
     "AUDIO_SEPARATOR_MODEL_DIR",
     os.path.expanduser("~/.cache/audio-separator-models"),
 )
-DEFAULT_MODELS = [
-    "UVR-MDX-NET-Inst_HQ_3.onnx",
-    "MDX23C-8KFFT-InstVoc_HQ.ckpt",
-    "model_bs_roformer_ep_368_sdr_12.9628.ckpt",
-]
+DEFAULT_MODELS = ["UVR-MDX-NET-Voc_FT.onnx"]
 DEFAULT_OUT = Path(__file__).resolve().parent.parent / "experiments" / "stem-runs"
 
 

@@ -5,7 +5,7 @@ Pre-download all runtime ML models for Offline Chord Finder.
 Run once during initial setup so the app works reliably offline without
 unexpected mid-session downloads or failed fetches:
   1. Verifies bundled BTC chord recognition weights (btc_engine/test/*.pt)
-  2. Downloads UVR-MDX-NET-Inst_HQ_3.onnx (~67 MB) for stem separation
+  2. Downloads the vocals-first UVR-MDX-NET-Voc_FT.onnx (~67 MB) for stem separation
   3. Downloads Meta MMS_FA bundle for multilingual lyric forced alignment
 """
 
@@ -16,11 +16,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-MODEL_CACHE_DIR = os.environ.get(
-    "AUDIO_SEPARATOR_MODEL_DIR",
-    os.path.expanduser("~/.cache/audio-separator-models"),
-)
-DEFAULT_STEM_MODEL = os.environ.get("CHORD_STEM_MODEL", "UVR-MDX-NET-Inst_HQ_3.onnx")
+from config import DEFAULT_STEM_MODEL, MODEL_CACHE_DIR
 
 
 def check_btc_weights() -> bool:

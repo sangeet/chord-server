@@ -53,7 +53,7 @@ flowchart LR
 ![Drag and drop word alignment in Canvas editor](screenshots/04-drag-drop-align.webp)
 
 ### 5. Live Playback, Auto-Scroll & Instant Vocal/Backing Switching
-- **ONNX MDX-Net (`UVR-MDX-NET-Inst_HQ_3.onnx`)** separates tracks into compact 96k Opus files (`vocals.opus` and `instrumental.opus`) with a sequential **Batch Manager** queue.
+- **Vocals-first ONNX MDX-Net (`UVR-MDX-NET-Voc_FT.onnx`)** separates tracks into compact 96k Opus files (`vocals.opus` and `instrumental.opus`) with a sequential **Batch Manager** queue.
 - Preloaded hidden `<audio>` tracks allow **instant mute/unmute switching** between `Full | Vox | BG` with zero re-buffering hitch.
 - Floating bottom-right **Play/Pause**, **Vocals**, and **Instruments** buttons make one-handed tablet use effortless while the chart auto-scrolls with playback.
 
@@ -90,7 +90,7 @@ flowchart LR
 |---|---|
 | Backend | Python, FastAPI, Uvicorn, WebSockets |
 | Chord & Key Analysis | PyTorch (CPU), BTC 170-chord Transformer, Librosa, NumPy/SciPy |
-| Vocal Separation | ONNX Runtime, `audio-separator` (`UVR-MDX-NET-Inst_HQ_3.onnx`), `ffmpeg` |
+| Vocal Separation | ONNX Runtime, `audio-separator` (`UVR-MDX-NET-Voc_FT.onnx`), `ffmpeg` |
 | Lyric Transcription (Optional) | Hugging Face `transformers`, `Qwen/Qwen3-ASR-0.6B-hf` / `1.7B-hf` |
 | Lyric Alignment | Meta `MMS_FA` (`torchaudio.pipelines.MMS_FA`), `syncedlyrics`, built-in Devanagari → Roman transliterator |
 | PDF Generation | ReportLab (vector PDF) |

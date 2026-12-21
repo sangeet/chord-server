@@ -11,7 +11,8 @@ Self-hosted LAN web application for offline neural chord recognition (BTC), voca
   pip install --no-deps audio-separator>=0.40.0
   ```
   `requirements.txt` includes audio-separator's runtime dependencies and the version-appropriate `onnx2torch` wheel.
-- **Pre-download all models during setup:** `python3 scripts/download_models.py` (verifies bundled BTC weights and caches `UVR-MDX-NET-Inst_HQ_3.onnx` + Meta `MMS_FA` so users never hit failed downloads mid-session).
+- **Pre-download all models during setup:** `python3 scripts/download_models.py` (verifies bundled BTC weights and caches `UVR-MDX-NET-Voc_FT.onnx` + Meta `MMS_FA` so users never hit failed downloads mid-session).
+- **Stem model:** `config.DEFAULT_STEM_MODEL` is the single source of truth (env override `CHORD_STEM_MODEL`). Cached stems are tagged in `library/stems/<song_id>/meta.json`; stems from another model are treated as stale (`available: false`), so re-separate after changing the model.
 - **Start server:** `./start.sh` (or `python3 server.py`), listening on `0.0.0.0:8085`.
 - **Optional systemd wrapper:** `chord-server` (Linux `systemctl --user`, `chord-finder.service`).
 - **Smoke test:** `python3 scripts/smoke_test.py` — runs the server against a temporary library (never touches real songs) and checks API, PDF, alignment helpers, and `/ws/remote`.
@@ -21,7 +22,8 @@ Self-hosted LAN web application for offline neural chord recognition (BTC), voca
 ## Key Files
 - `server.py` — FastAPI backend, `/static` mount, `/ws/remote` WebSocket relay (`RemoteAudioHub`), audio/stem range streaming, lyrics fetch/shift/align, batch stem endpoints, PDF export.
 - `library_manager.py` — Song JSON persistence, metadata extraction, `list_library_songs()`, cleanup on delete.
-- `stem_separator.py` — Subprocess-based ONNX MDX-Net (`UVR-MDX-NET-Inst_HQ_3.onnx`) stem separator outputting cached 96k Opus to `library/stems/<song_id>/{vocals,instrumental}.opus` with live `tqdm` progress parsing and sequential batch queue.
+- `stem_separator.py` — Subprocess-based vocals-first ONNX MDX-Net (`UVR-MDX-NET-Voc_FT.onnx`) stem separator outputting cached 96k Opus to `library/stems/<song_id>/{vocals,instrumental}.opus` + `meta.json` with live `tqdm` progress parsing and sequential batch queue.
+- `config.py` — Shared runtime constants (`DEFAULT_STEM_MODEL`, `MODEL_CACHE_DIR`).
 - `lyrics_transcriber.py` — LRC parser/sanitizer, `shift_lrc_timestamps(scope="all"|"after"|"before")`, LRC-anchored MMS_FA (`neural_align_lyrics_to_bars`), and vocal-gated global whole-song MMS_FA (`deep_align_lyrics_to_bars`).
 - `pdf_exporter.py` — Server-side ReportLab vector PDF exporter matching Sheet view line grouping.
 - `chord_analyzer.py` / `btc_engine/` — Offline BTC 170-chord neural recognition, flicker smoothing, slash-chord detection, and Krumhansl-Schmuckler key estimation.

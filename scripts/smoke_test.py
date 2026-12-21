@@ -51,6 +51,8 @@ def free_port():
 
 
 def make_fixture(lib_dir):
+    from config import DEFAULT_STEM_MODEL
+
     (lib_dir / "songs").mkdir(parents=True)
     (lib_dir / "audio").mkdir()
     stems_dir = lib_dir / "stems" / "smoke-test"
@@ -58,6 +60,9 @@ def make_fixture(lib_dir):
     (lib_dir / "audio" / "smoke-test.opus").write_bytes(b"OggS-smoke-audio")
     (stems_dir / "vocals.opus").write_bytes(b"OggS-smoke-vocals")
     (stems_dir / "instrumental.opus").write_bytes(b"OggS-smoke-inst")
+    (stems_dir / "meta.json").write_text(
+        json.dumps({"model": DEFAULT_STEM_MODEL}), encoding="utf-8"
+    )
 
     song = {
         "song_id": "smoke-test",
@@ -85,6 +90,17 @@ def make_fixture(lib_dir):
     }
     (lib_dir / "songs" / "smoke-test.json").write_text(
         json.dumps(song, ensure_ascii=False), encoding="utf-8"
+    )
+    stale_song = json.loads(json.dumps(song))
+    stale_song["song_id"] = "stale-test"
+    stale_song["filename"] = "Stale Test.mp3"
+    stale_song["metadata"]["title"] = "Stale Test"
+    stale_stems = lib_dir / "stems" / "stale-test"
+    stale_stems.mkdir(parents=True)
+    (stale_stems / "vocals.opus").write_bytes(b"OggS-stale-vocals")
+    (stale_stems / "instrumental.opus").write_bytes(b"OggS-stale-inst")
+    (lib_dir / "songs" / "stale-test.json").write_text(
+        json.dumps(stale_song, ensure_ascii=False), encoding="utf-8"
     )
 
 
@@ -230,11 +246,12 @@ def main():
 
             status, _, body = http_get(base + "/api/songs")
             songs = json.loads(body) if status == 200 else []
-            song_row = songs[0] if songs else {}
+            by_id = {s.get("song_id"): s for s in songs}
+            song_row = by_id.get("smoke-test", {})
             check(
                 "GET /api/songs lists fixture",
                 status == 200
-                and len(songs) == 1
+                and len(songs) == 2
                 and song_row.get("song_id") == "smoke-test"
                 and song_row.get("title") == "Smoke Test",
                 repr(song_row)[:200],
@@ -243,6 +260,11 @@ def main():
                 "Library flags (lyrics + stems)",
                 song_row.get("has_lyrics") is True and song_row.get("has_stems") is True,
                 repr(song_row)[:200],
+            )
+            check(
+                "Old-model stems are reported as stale, not ready",
+                by_id.get("stale-test", {}).get("has_stems") is False,
+                repr(by_id.get("stale-test"))[:200],
             )
 
             status, _, body = http_get(base + "/api/songs/smoke-test")
@@ -273,6 +295,16 @@ def main():
                 "GET /api/songs/{id}/stems reports ready stems",
                 status == 200 and stems.get("available") is True,
                 repr(stems)[:200],
+            )
+
+            status, _, body = http_get(base + "/api/songs/stale-test/stems")
+            stale_stems = json.loads(body) if status == 200 else {}
+            check(
+                "GET /api/songs/{id}/stems flags old-model stems as stale",
+                status == 200
+                and stale_stems.get("available") is False
+                and stale_stems.get("stale") is True,
+                repr(stale_stems)[:200],
             )
 
             status, headers, body = http_get(

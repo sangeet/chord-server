@@ -10,6 +10,8 @@ import time
 from datetime import datetime
 import mutagen
 
+from config import DEFAULT_STEM_MODEL
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # CHORD_LIBRARY_DIR lets installs, tests, and experiments keep user data outside the code dir.
 LIBRARY_DIR = os.path.abspath(os.path.expanduser(
@@ -20,6 +22,48 @@ AUDIO_DIR = os.path.join(LIBRARY_DIR, "audio")
 
 os.makedirs(SONGS_DIR, exist_ok=True)
 os.makedirs(AUDIO_DIR, exist_ok=True)
+
+STEM_META_FILENAME = "meta.json"
+
+
+def get_stem_cache_state(song_id):
+    """Return cached-stem files and whether they were produced by the current model."""
+    stem_dir = os.path.join(LIBRARY_DIR, "stems", song_id)
+    vocals_path = os.path.join(stem_dir, "vocals.opus")
+    inst_path = os.path.join(stem_dir, "instrumental.opus")
+    has_vocals = os.path.isfile(vocals_path) and os.path.getsize(vocals_path) > 0
+    has_instrumental = os.path.isfile(inst_path) and os.path.getsize(inst_path) > 0
+
+    stored_model = None
+    meta_path = os.path.join(stem_dir, STEM_META_FILENAME)
+    try:
+        with open(meta_path, "r", encoding="utf-8") as f:
+            stored_model = (json.load(f) or {}).get("model")
+    except Exception:
+        pass
+
+    has_files = has_vocals and has_instrumental
+    return {
+        "has_vocals": has_vocals,
+        "has_instrumental": has_instrumental,
+        "has_files": has_files,
+        "stored_model": stored_model,
+        "current": has_files and stored_model == DEFAULT_STEM_MODEL,
+    }
+
+
+def write_stem_meta(song_id, model_name):
+    """Record which separation model produced a song's cached stems."""
+    stem_dir = os.path.join(LIBRARY_DIR, "stems", song_id)
+    os.makedirs(stem_dir, exist_ok=True)
+    meta_path = os.path.join(stem_dir, STEM_META_FILENAME)
+    tmp_path = meta_path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(
+            {"model": model_name, "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+            f,
+        )
+    os.replace(tmp_path, meta_path)
 
 def compute_song_id(file_bytes=None, file_path=None, filename=""):
     """Generate a consistent, unique song ID based on content hash or file path."""
@@ -457,7 +501,7 @@ def list_library_songs():
                         "lyrics_align_method": data.get("lyrics_align_method") or (
                             "mms" if data.get("lyrics_neural_aligned") else ("lrc" if data.get("lyrics_aligned") else None)
                         ),
-                        "has_stems": os.path.isfile(os.path.join(LIBRARY_DIR, "stems", data.get("song_id", fname[:-5]), "vocals.opus")),
+                        "has_stems": get_stem_cache_state(data.get("song_id", fname[:-5]))["current"],
                         "is_youtube": is_yt
                     })
             except Exception as e:
