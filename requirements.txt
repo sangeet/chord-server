@@ -31,15 +31,21 @@ pillow>=10.0.0
 # NOT for the UVR-MDX-NET-Inst_HQ_3.onnx model used by this app).
 #
 #   pip install --no-deps audio-separator>=0.40.0
-#   pip install onnxruntime onnx audioread pydub resampy "samplerate==0.1.0" \
-#               einops julius beartype ml-collections absl-py rotary-embedding-torch
-#   # On Python 3.13+: also install onnx2torch-py313 (or onnx2torch on Python 3.11/3.12)
+# The packages below cover audio-separator's runtime dependencies so the
+# --no-deps install works standalone.
 onnxruntime>=1.18.0
 onnx>=1.16.0
 audioread>=3.0.0
 pydub>=0.25.1
 resampy>=0.4.3
 samplerate==0.1.0
+tqdm>=4.66.0
+requests>=2.31.0
+packaging>=23.2
+six>=1.16.0
+audioop-lts>=0.2.1; python_version >= "3.13"
+onnx2torch; python_version < "3.13"
+onnx2torch-py313; python_version >= "3.13"
 einops>=0.7.0
 julius>=0.2.7
 beartype>=0.18.0

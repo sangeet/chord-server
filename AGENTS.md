@@ -9,9 +9,8 @@ Self-hosted LAN web application for offline neural chord recognition (BTC), voca
   ```bash
   pip install -r requirements.txt
   pip install --no-deps audio-separator>=0.40.0
-  # Python 3.11/3.12: pip install onnx2torch
-  # Python 3.13+:     pip install onnx2torch-py313
   ```
+  `requirements.txt` includes audio-separator's runtime dependencies and the version-appropriate `onnx2torch` wheel.
 - **Pre-download all models during setup:** `python3 scripts/download_models.py` (verifies bundled BTC weights and caches `UVR-MDX-NET-Inst_HQ_3.onnx` + Meta `MMS_FA` so users never hit failed downloads mid-session).
 - **Start server:** `./start.sh` (or `python3 server.py`), listening on `0.0.0.0:8085`.
 - **Optional systemd wrapper:** `chord-server` (Linux `systemctl --user`, `chord-finder.service`).

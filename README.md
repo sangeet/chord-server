@@ -72,10 +72,6 @@ pip install -r requirements.txt
 
 # 4. Install stem separation (ONNX MDX-Net) WITHOUT building diffq
 pip install --no-deps audio-separator>=0.40.0
-# On Python 3.11 / 3.12:
-pip install onnx2torch
-# On Python 3.13 / 3.14 instead:
-# pip install onnx2torch-py313
 
 # 5. Optional: offline lyric transcription (Qwen3-ASR, models download on first use)
 pip install -r requirements-asr.txt
