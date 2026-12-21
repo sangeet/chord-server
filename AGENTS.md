@@ -29,7 +29,6 @@ Self-hosted LAN web application for offline neural chord recognition (BTC), voca
 - `index.html` — Lean HTML shell linking `/static/style.css` and `/static/app.js` (`defer`).
 - `static/style.css` — All main app styles (warm parchment light theme, dark theme, 3-row toolbar, overflow menus, floating FABs, modals).
 - `static/app.js` — Main app JS (library sidebar, playback, zero-hitch preloaded stems, volume & Remote Audio mode, Canvas drag-shift editor, Sheet view, alignment & Shift modals).
-- `chart_view.py` — Standalone clean chart renderer.
 - `scripts/smoke_test.py` — Isolated end-to-end smoke test.
 - `scripts/download_models.py` — Pre-downloads stem and alignment models.
 - `scripts/chord-finder.service` — Template systemd user unit for `chord-server`.
