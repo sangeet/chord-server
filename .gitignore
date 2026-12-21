@@ -30,3 +30,6 @@ Thumbs.db
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Local stem-model experiments (model comparisons, listening copies)
+experiments/
