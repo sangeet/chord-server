@@ -978,7 +978,62 @@ function createChordPill(cEvent) {
   return pill;
 }
 
-function chunkUnitsIntoPhrases(units) {
+function chunkUnitsIntoPhrases(units, lineInfo) {
+  const barLineId = lineInfo?.barLineId || {};
+  const hasLineMap = Object.keys(barLineId).length > 0;
+  if (!hasLineMap) {
+    return chunkUnitsIntoPhrasesHeuristic(units);
+  }
+  const phrases = [];
+  let currentPhrase = [];
+  let currentLineId = null;
+
+  const flush = () => {
+    if (currentPhrase.length) {
+      phrases.push({ units: currentPhrase });
+      currentPhrase = [];
+    }
+    currentLineId = null;
+  };
+
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    const hasLyric = Boolean((u.lyrics || '').trim());
+    if (hasLyric) {
+      const lineId = barLineId[u.primaryBarIdx];
+      if (lineId !== undefined) {
+        if (currentPhrase.length && currentLineId !== null && currentLineId !== lineId) flush();
+        if (currentPhrase.length && currentLineId === null) flush();
+        currentLineId = lineId;
+        currentPhrase.push(u);
+        continue;
+      }
+    }
+    // Chord-only unit or unmapped lyric unit: use compact grouping
+    if (hasLyric) {
+      if (currentPhrase.length && currentLineId === null) {
+        // continue heuristic group
+      } else if (currentPhrase.length) {
+        flush();
+      }
+      currentPhrase.push(u);
+      const nextHasLyric = (i + 1 < units.length) && Boolean((units[i + 1].lyrics || '').trim());
+      const totalLen = currentPhrase.reduce((acc, unit) => acc + (unit.lyrics || '').trim().length, 0);
+      if (currentPhrase.length >= 3 || totalLen >= 40 || /[.!?,;:]$/.test((u.lyrics || '').trim()) || !nextHasLyric) {
+        flush();
+      }
+      continue;
+    }
+    if (currentLineId !== null) flush();
+    currentPhrase.push(u);
+    const nextHasLyric = (i + 1 < units.length) && Boolean((units[i + 1].lyrics || '').trim());
+    if (currentPhrase.length >= 4 || nextHasLyric) flush();
+  }
+  flush();
+  return phrases;
+}
+
+function chunkUnitsIntoPhrasesHeuristic(units) {
   const phrases = [];
   let currentPhrase = [];
 
@@ -1023,7 +1078,8 @@ function renderInteractiveChart() {
   const units = getDisplayUnits();
   if (!units.length) return;
 
-  const phrases = chunkUnitsIntoPhrases(units);
+  const lineInfo = buildLyricLineGroups(bars, currentSong);
+  const phrases = chunkUnitsIntoPhrases(units, lineInfo);
   let prevPhrase = null;
 
   phrases.forEach((phrase, pIdx) => {
@@ -1070,8 +1126,28 @@ function renderInteractiveChart() {
       unit.dataset.time = unitData.start;
       unit.dataset.endTime = unitData.end;
 
-      const chordEvents = getUnitChordEvents(unitData);
+      let chordEvents = getUnitChordEvents(unitData);
       const words = (unitData.lyrics || '').trim().split(/\s+/).filter(Boolean);
+      // Show the chord still ringing at the start of a lyric line when the first bar has no new chord
+      if ((!chordEvents || !chordEvents.length) && words.length && uLocalIdx === 0) {
+        let heldChord = null;
+        for (let bi = primaryBarIdx - 1; bi >= 0; bi--) {
+          const bc = bars[bi] && bars[bi].chords;
+          if (bc && bc.length) {
+            heldChord = bc[bc.length - 1];
+            break;
+          }
+        }
+        if (heldChord) {
+          chordEvents = [{
+            chord: heldChord,
+            start: unitData.start,
+            end: unitData.end,
+            real_start: unitData.start,
+            real_end: unitData.end,
+          }];
+        }
+      }
 
       // --- RENDER LYRICS: TEXT MODE VS DRAG / SHIFT MODE ---
       if (editorMode === 'text') {
@@ -1356,6 +1432,284 @@ function autoResizeTextarea(el) {
   el.style.height = Math.max(450, el.scrollHeight + 30) + 'px';
 }
 
+// ==========================================
+// Lyric-line grouping for Sheet / PDF / Canvas
+// ==========================================
+function _cleanLyricLineForDisplay(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^\[[A-Za-z]+:.*\]$/.test(s)) return '';
+  s = s.replace(/^\[\d+:\d+(?:\.\d+)?\]\s*/, '');
+  s = s.replace(/<\d+:\d+(?:\.\d+)?>/g, '');
+  s = s.replace(/^[vV]\d+:\s*/, '');
+  return s.trim();
+}
+
+function _splitLyricDisplayWords(text) {
+  return String(text || '').trim().split(/\s+/).filter(Boolean);
+}
+
+function _normalizeLyricToken(word) {
+  return String(word || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+function _getTranscriptLineCandidates(song) {
+  const result = [];
+  const seen = new Set();
+  const sources = [song && song.full_transcript, song && song.lrc_lyrics];
+  for (const src of sources) {
+    if (!src || !String(src).trim() || seen.has(src)) continue;
+    seen.add(src);
+    const lines = [];
+    String(src).split(/\r?\n/).forEach(raw => {
+      const text = _cleanLyricLineForDisplay(raw);
+      if (!text) return;
+      const words = _splitLyricDisplayWords(text);
+      if (words.length) lines.push({ text, words });
+    });
+    if (lines.length) result.push(lines);
+  }
+  return result;
+}
+
+function buildLyricLineGroups(bars, song) {
+  const result = { groups: [], barLineId: {} };
+  if (!Array.isArray(bars) || !bars.length) return result;
+  const barTokens = [];
+  bars.forEach((bar, bIdx) => {
+    _splitLyricDisplayWords(bar.lyrics).forEach(word => {
+      barTokens.push({ barIndex: bIdx, word, norm: _normalizeLyricToken(word) });
+    });
+  });
+  if (!barTokens.length) return result;
+
+  for (const lines of _getTranscriptLineCandidates(song)) {
+    const flat = [];
+    lines.forEach((ln, li) => ln.words.forEach(w => flat.push({ norm: _normalizeLyricToken(w), lineIndex: li })));
+    if (flat.length !== barTokens.length) continue;
+    let same = 0;
+    for (let i = 0; i < flat.length; i++) {
+      if (flat[i].norm && flat[i].norm === barTokens[i].norm) same++;
+    }
+    if (same / Math.max(1, flat.length) < 0.6) continue;
+
+    const groups = [];
+    let pos = 0;
+    lines.forEach((ln, li) => {
+      const take = barTokens.slice(pos, pos + ln.words.length);
+      pos += ln.words.length;
+      if (!take.length) return;
+      const fragments = [];
+      let cur = null;
+      take.forEach(tok => {
+        if (!cur || cur.barIndex !== tok.barIndex) {
+          cur = { barIndex: tok.barIndex, words: [], lineIndex: li };
+          fragments.push(cur);
+        }
+        cur.words.push(tok.word);
+      });
+      fragments.forEach(f => { f.text = f.words.join(' '); });
+      groups.push({
+        lineIndex: li,
+        fragments,
+        start: bars[fragments[0].barIndex].start || 0,
+        end: bars[fragments[fragments.length - 1].barIndex].end || 0,
+      });
+    });
+    const barLineId = {};
+    groups.forEach(g => g.fragments.forEach(f => {
+      if (barLineId[f.barIndex] === undefined) barLineId[f.barIndex] = g.lineIndex;
+    }));
+    result.groups = groups;
+    result.barLineId = barLineId;
+    return result;
+  }
+  return result;
+}
+
+function _buildFallbackSheetRows(bars) {
+  const rows = [];
+  const chordBuf = [];
+  const flushChords = () => {
+    if (!chordBuf.length) return;
+    for (let i = 0; i < chordBuf.length; i += 6) {
+      const slice = chordBuf.slice(i, i + 6);
+      rows.push({
+        type: 'chords',
+        bars: slice.map(item => item.bar),
+        start: slice[0].bar.start || 0,
+        end: slice[slice.length - 1].bar.end || 0,
+        firstBarIdx: slice[0].idx,
+        lastBarIdx: slice[slice.length - 1].idx,
+      });
+    }
+    chordBuf.length = 0;
+  };
+  const flushLyric = () => { if (curRow) { rows.push(curRow); curRow = null; } };
+  let curRow = null;
+  for (let idx = 0; idx < bars.length; idx++) {
+    const bar = bars[idx];
+    const lyricText = (bar.lyrics || '').trim();
+    const hasLyrics = Boolean(lyricText);
+    const hasChords = Boolean(bar.chords && bar.chords.length);
+    if (!hasLyrics && !hasChords) continue;
+    if (!hasLyrics) {
+      flushLyric();
+      chordBuf.push({ bar, idx });
+      continue;
+    }
+    flushChords();
+    const gap = curRow ? (Number(bar.start || 0) - Number(curRow.end || 0)) : Infinity;
+    const prevText = curRow ? curRow.fragments.map(f => f.text).join(' ') : '';
+    const tooLong = prevText.length + 1 + lyricText.length > 60;
+    const boundary = !curRow || gap >= 1.0 || /[.!?]["')\]]?$/.test(prevText.trim()) || tooLong || (idx - curRow.lastBarIdx > 1);
+    if (boundary) {
+      flushLyric();
+      curRow = {
+        type: 'lyric',
+        fragments: [],
+        start: bar.start || 0,
+        end: bar.end || 0,
+        firstBarIdx: idx,
+        lastBarIdx: idx,
+      };
+    }
+    curRow.fragments.push({
+      barIndex: idx,
+      bar,
+      text: lyricText,
+      lineIndex: null,
+      useBarChords: hasChords,
+      heldChord: null,
+    });
+    curRow.end = bar.end || curRow.end;
+    curRow.lastBarIdx = idx;
+  }
+  flushLyric();
+  flushChords();
+  return rows;
+}
+
+function buildSheetDisplayRows(bars, song) {
+  const lineInfo = buildLyricLineGroups(bars, song);
+  if (!lineInfo.groups.length) return _buildFallbackSheetRows(bars);
+
+  const heldThroughBar = [];
+  let held = null;
+  bars.forEach((bar, idx) => {
+    if (bar.chords && bar.chords.length) held = bar.chords[bar.chords.length - 1];
+    heldThroughBar[idx] = held;
+  });
+
+  const claimed = new Set();
+  const lineRows = [];
+  const rowByLine = new Map();
+  lineInfo.groups.forEach(group => {
+    const row = {
+      type: 'lyric',
+      lineIndex: group.lineIndex,
+      fragments: [],
+      start: group.start,
+      end: group.end,
+      firstBarIdx: group.fragments[0].barIndex,
+      lastBarIdx: group.fragments[group.fragments.length - 1].barIndex,
+    };
+    group.fragments.forEach(f => {
+      const bar = bars[f.barIndex];
+      const frag = {
+        barIndex: f.barIndex,
+        bar,
+        text: f.text,
+        lineIndex: group.lineIndex,
+        useBarChords: false,
+        heldChord: null,
+      };
+      if (!claimed.has(f.barIndex) && bar.chords && bar.chords.length) {
+        claimed.add(f.barIndex);
+        frag.useBarChords = true;
+      }
+      row.fragments.push(frag);
+    });
+    const firstFrag = row.fragments[0];
+    if (firstFrag && !firstFrag.useBarChords) {
+      const hc = heldThroughBar[firstFrag.barIndex];
+      if (hc) firstFrag.heldChord = hc;
+    }
+    lineRows.push(row);
+    rowByLine.set(group.lineIndex, row);
+  });
+
+  // Chord-only bars strictly inside a lyric line span become chord fragments on that line
+  const barHasFrag = new Set();
+  lineRows.forEach(row => row.fragments.forEach(f => barHasFrag.add(f.barIndex)));
+  lineRows.forEach(row => {
+    for (let bi = row.firstBarIdx + 1; bi < row.lastBarIdx; bi++) {
+      if (barHasFrag.has(bi)) continue;
+      const bar = bars[bi];
+      if (!bar || (bar.lyrics || '').trim()) continue;
+      if (!(bar.chords && bar.chords.length)) continue;
+      row.fragments.push({
+        barIndex: bi,
+        bar,
+        text: '',
+        lineIndex: row.lineIndex,
+        useBarChords: true,
+        heldChord: null,
+      });
+      barHasFrag.add(bi);
+      claimed.add(bi);
+    }
+    row.fragments.sort((a, b) => a.barIndex - b.barIndex);
+  });
+
+  const fragmentsByBar = new Map();
+  lineRows.forEach(row => row.fragments.forEach(frag => {
+    if (!fragmentsByBar.has(frag.barIndex)) fragmentsByBar.set(frag.barIndex, []);
+    fragmentsByBar.get(frag.barIndex).push(frag);
+  }));
+
+  const rows = [];
+  const chordBuf = [];
+  const flushChords = () => {
+    if (!chordBuf.length) return;
+    for (let i = 0; i < chordBuf.length; i += 6) {
+      const slice = chordBuf.slice(i, i + 6);
+      rows.push({
+        type: 'chords',
+        bars: slice.map(item => item.bar),
+        start: slice[0].bar.start || 0,
+        end: slice[slice.length - 1].bar.end || 0,
+        firstBarIdx: slice[0].idx,
+        lastBarIdx: slice[slice.length - 1].idx,
+      });
+    }
+    chordBuf.length = 0;
+  };
+  const emittedLines = new Set();
+  let activeLine = null;
+  for (let idx = 0; idx < bars.length; idx++) {
+    const bar = bars[idx];
+    const frags = fragmentsByBar.get(idx) || [];
+    if (frags.length) {
+      for (const frag of frags) {
+        const li = frag.lineIndex;
+        if (li === activeLine) continue;
+        flushChords();
+        const row = rowByLine.get(li);
+        if (row && !emittedLines.has(li)) {
+          rows.push(row);
+          emittedLines.add(li);
+        }
+        activeLine = li;
+      }
+    } else if (bar.chords && bar.chords.length && !(bar.lyrics || '').trim()) {
+      chordBuf.push({ bar, idx });
+    }
+  }
+  flushChords();
+  return rows;
+}
+
 function chunkBarsForUG(bars) {
   const phrases = [];
   let currentPhrase = [];
@@ -1413,41 +1767,10 @@ function updateTextOutputs() {
   const displayKey = formatChordAccidental(currentSong.key || 'D');
   let ugText = `${songTitle} - Chords\nby ${songArtist}\nKey: ${displayKey}\n\n`;
 
-  // Group bars using the EXACT same rules as pdf_exporter.py so Sheet view and PDF always match:
-  //  - Consecutive chord-only bars packed at 6 chords per line
-  //  - Lyric bars with no new chord change merged onto the previous lyric line
-  //  - Clean blank gap on musical gaps >= 2.5s or detected chorus/verse breaks
-  const phrases = [];
-  let chordBuf = [];
-  const flushChords = () => {
-    for (let i = 0; i < chordBuf.length; i += 6) {
-      phrases.push({ type: 'chords', bars: chordBuf.slice(i, i + 6) });
-    }
-    chordBuf = [];
-  };
-  for (const b of bars) {
-    const hasChords = Boolean(b.chords && b.chords.length);
-    const hasLyrics = Boolean((b.lyrics || '').trim());
-    if (!hasChords && !hasLyrics) continue;
-    if (!hasLyrics) {
-      chordBuf.push(b);
-    } else {
-      flushChords();
-      const prev = phrases[phrases.length - 1];
-      if (!hasChords && prev && prev.type === 'lyric') {
-        const prevEnd = prev.bars[prev.bars.length - 1].end || 0;
-        const gap = (b.start || 0) - prevEnd;
-        if (gap < 2.5) {
-          prev.bars.push(b);
-          continue;
-        }
-      }
-      phrases.push({ type: 'lyric', bars: [b] });
-    }
-  }
-  flushChords();
+  // Group bars using reconstructed original lyric lines (from full_transcript/LRC)
+  // so multiple short bars form one readable lyric line with inline chord changes.
+  const sheetRows = buildSheetDisplayRows(bars, currentSong);
   const renderedRows = [];
-  let prevPhrase = null;
 
   // Detect chorus/verse transitions from repeated LRC lines (pure formatting)
   const sectionBreakTimes = (() => {
@@ -1491,30 +1814,34 @@ function updateTextOutputs() {
     }).join('');
   }
 
-  for (const phrase of phrases) {
-    const pBars = phrase.bars;
-    const hasLyrics = pBars.some(b => (b.lyrics || '').trim().length > 0);
-    const chList = pBars.filter(b => b.chords && b.chords.length).map(b => b.chords.map(c => formatChordAccidental(c)).join(' '));
+  function getHeldChordPillHtml(chordName, b) {
+    const formatted = formatChordAccidental(chordName);
+    const cStart = Number((b.start || 0).toFixed(2));
+    const cEnd = Number((b.end || ((b.start || 0) + 2.0)).toFixed(2));
+    return `<span class="sheet-chord-pill" data-real-start="${cStart}" data-real-end="${cEnd}" data-orig-chord="${escapeHtml(chordName)}" title="${escapeHtml(formatted)} (${formatTime(cStart)}) • Click to seek">${escapeHtml(formatted)}</span>`;
+  }
 
-    if (!hasLyrics && !chList.length) continue;
-
-    if (prevPhrase) {
-      const prevHasLyrics = prevPhrase.bars.some(b => (b.lyrics || '').trim().length > 0);
-      const prevEnd = prevPhrase.bars[prevPhrase.bars.length - 1].end || 0;
-      const currStart = pBars[0].start || 0;
-      const prevBarIdx = prevPhrase.bars[prevPhrase.bars.length - 1].index || 0;
-      const currBarIdx = pBars[0].index || 0;
-
-      const isTypeChange = (prevHasLyrics !== hasLyrics);
+  let prevRow = null;
+  for (const row of sheetRows) {
+    const rowHasLyrics = row.type === 'lyric';
+    if (prevRow) {
+      const prevHasLyrics = prevRow.type === 'lyric';
+      const prevEnd = prevRow.end || 0;
+      const currStart = row.start || 0;
+      const prevBarIdx = prevRow.lastBarIdx ?? 0;
+      const currBarIdx = row.firstBarIdx ?? 0;
+      const isTypeChange = (prevHasLyrics !== rowHasLyrics);
       const isGap = (currBarIdx - prevBarIdx > 1) || (currStart - prevEnd >= 2.5);
-      const currEnd = pBars[pBars.length - 1].end || currStart;
+      const currEnd = row.end || currStart;
       let isSectionBreak = false;
-      for (let bi = 0; bi < sectionBreakTimes.length; bi++) {
-        const bt = sectionBreakTimes[bi];
-        if (!usedSectionBreaks.has(bi) && bt >= currStart - 1.5 && bt <= currEnd + 0.5) {
-          usedSectionBreaks.add(bi);
-          isSectionBreak = true;
-          break;
+      if (rowHasLyrics) {
+        for (let bi = 0; bi < sectionBreakTimes.length; bi++) {
+          const bt = sectionBreakTimes[bi];
+          if (!usedSectionBreaks.has(bi) && bt >= currStart - 1.5 && bt <= currEnd + 0.5) {
+            usedSectionBreaks.add(bi);
+            isSectionBreak = true;
+            break;
+          }
         }
       }
       if (isTypeChange || isGap || isSectionBreak) {
@@ -1523,11 +1850,12 @@ function updateTextOutputs() {
       }
     }
 
-    if (!hasLyrics) {
+    if (!rowHasLyrics) {
+      const chList = row.bars.filter(b => b.chords && b.chords.length).map(b => b.chords.map(c => formatChordAccidental(c)).join(' '));
       if (chList.length) {
         ugText += chList.join('  ') + '\n';
         const chordItems = [];
-        for (const b of pBars) {
+        for (const b of row.bars) {
           if (!b.chords || !b.chords.length) continue;
           const pillsHtml = getBarChordPillsHtml(b);
           chordItems.push(`
@@ -1546,10 +1874,19 @@ function updateTextOutputs() {
       const lyricChars = [];
       const wordPairs = [];
 
-      for (const b of pBars) {
-        const chords = (b.chords || []).map(c => formatChordAccidental(c));
-        const ch = chords.join(' ');
-        const ly = (b.lyrics || '').trim();
+      for (const frag of row.fragments) {
+        const b = frag.bar;
+        const ly = frag.text || '';
+        let chordLabels = [];
+        let pillsHtml = '&nbsp;';
+        if (frag.useBarChords) {
+          chordLabels = (b.chords || []).map(c => formatChordAccidental(c));
+          pillsHtml = getBarChordPillsHtml(b);
+        } else if (frag.heldChord) {
+          chordLabels = [formatChordAccidental(frag.heldChord)];
+          pillsHtml = getHeldChordPillHtml(frag.heldChord, b);
+        }
+        const ch = chordLabels.join(' ');
 
         let startCol = lyricChars.length;
         if (startCol > 0 && lyricChars[lyricChars.length - 1] !== ' ') {
@@ -1567,7 +1904,6 @@ function updateTextOutputs() {
         for (const c of ly) lyricChars.push(c);
 
         // HTML word pair that wraps together naturally with individual acoustic chord pills
-        const pillsHtml = getBarChordPillsHtml(b);
         const lyHtml = ly ? escapeHtml(ly) : '&nbsp;';
         wordPairs.push(`
           <div class="rendered-chord-word" data-start="${b.start || 0}" data-end="${b.end || 0}">
@@ -1585,7 +1921,7 @@ function updateTextOutputs() {
       renderedRows.push(`<div class="rendered-phrase-line">${wordPairs.join('')}</div>`);
     }
 
-    prevPhrase = phrase;
+    prevRow = row;
   }
 
   // Populate Rendered Sheet
