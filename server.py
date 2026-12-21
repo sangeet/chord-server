@@ -1548,10 +1548,6 @@ async def ws_remote(websocket: WebSocket):
         pass
     finally:
         await remote_hub.disconnect(websocket)
-
-
-app.mount("/static", StaticFiles(directory=BASE_DIR), name="static")
-
 if __name__ == "__main__":
     print("\n" + "=" * 65)
     print("🎵 OFFLINE CHORD FINDER & SONG LIBRARY")
