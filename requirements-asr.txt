@@ -1,0 +1,4 @@
+# Optional: Offline lyric transcription via Qwen3-ASR (0.6B / 1.7B).
+# Models themselves are downloaded on first use from the UI, not at install time.
+transformers>=5.13.0
+accelerate

@@ -77,10 +77,13 @@ pip install onnx2torch
 # On Python 3.13 / 3.14 instead:
 # pip install onnx2torch-py313
 
-# 5. Pre-download ALL models up front (no mid-session downloads later!)
+# 5. Optional: offline lyric transcription (Qwen3-ASR, models download on first use)
+pip install -r requirements-asr.txt
+
+# 6. Pre-download ALL models up front (no mid-session downloads later!)
 python3 scripts/download_models.py
 
-# 6. Start the server (binds to 0.0.0.0:8085 for LAN access)
+# 7. Start the server (binds to 0.0.0.0:8085 for LAN access)
 chmod +x start.sh
 ./start.sh
 ```
