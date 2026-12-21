@@ -683,6 +683,29 @@ async function loadCachedSongById(songId) {
   }
 }
 
+function updateHeaderAlignButton(songData) {
+  if (!songData) return;
+  if (songData.lyrics_align_method === 'global_mms_vocals' || songData.lyrics_align_method === 'global_mms') {
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Deep ✓";
+    if (neuralAlignIcon) neuralAlignIcon.textContent = "✨";
+    if (btnNeuralAlign) btnNeuralAlign.title = songData.lyrics_align_method === 'global_mms_vocals'
+      ? "Globally aligned via MMS_FA using isolated vocals stem"
+      : "Globally aligned via MMS_FA using full mix";
+  } else if (songData.lyrics_neural_aligned) {
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Lyrics Align ✓";
+    if (neuralAlignIcon) neuralAlignIcon.textContent = "🧠";
+    if (btnNeuralAlign) btnNeuralAlign.title = "Neurally aligned (LRC-anchored MMS_FA)";
+  } else if (songData.lyrics_aligned) {
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "LRC";
+    if (neuralAlignIcon) neuralAlignIcon.textContent = "♪";
+    if (btnNeuralAlign) btnNeuralAlign.title = "Heuristic LRC timestamps only — click to run MMS alignment";
+  } else {
+    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Align";
+    if (neuralAlignIcon) neuralAlignIcon.textContent = "🧠";
+    if (btnNeuralAlign) btnNeuralAlign.title = "Neural Acoustic Word Alignment";
+  }
+}
+
 // Load Song into Workspace
 function loadSongIntoWorkspace(songData) {
   currentSong = songData;
@@ -758,25 +781,7 @@ function loadSongIntoWorkspace(songData) {
   // Update Favorite Header Button
   updateHeaderFavButton(Boolean(songData.is_favorite));
 
-  if (songData.lyrics_align_method === 'global_mms_vocals' || songData.lyrics_align_method === 'global_mms') {
-    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Deep ✓";
-    if (neuralAlignIcon) neuralAlignIcon.textContent = "✨";
-    if (btnNeuralAlign) btnNeuralAlign.title = songData.lyrics_align_method === 'global_mms_vocals'
-      ? "Globally aligned via MMS_FA using isolated vocals stem"
-      : "Globally aligned via MMS_FA using full mix";
-  } else if (songData.lyrics_neural_aligned) {
-    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Lyrics Align ✓";
-    if (neuralAlignIcon) neuralAlignIcon.textContent = "🧠";
-    if (btnNeuralAlign) btnNeuralAlign.title = "Neurally aligned (LRC-anchored MMS_FA)";
-  } else if (songData.lyrics_aligned) {
-    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "LRC ✓";
-    if (neuralAlignIcon) neuralAlignIcon.textContent = "♪";
-    if (btnNeuralAlign) btnNeuralAlign.title = "Heuristic LRC timestamps only — click to run neural alignment";
-  } else {
-    if (neuralAlignBtnText) neuralAlignBtnText.textContent = "Align";
-    if (neuralAlignIcon) neuralAlignIcon.textContent = "🧠";
-    if (btnNeuralAlign) btnNeuralAlign.title = "Neural Acoustic Word Alignment";
-  }
+  updateHeaderAlignButton(songData);
 
   const saveInd = document.getElementById('save-indicator');
   if (saveInd) {
@@ -2177,6 +2182,8 @@ async function runLrcAnchoredNeuralAlign() {
       currentSong = updatedSong;
       renderInteractiveChart();
       updateTextOutputs();
+      updateHeaderAlignButton(updatedSong);
+      updateAlignStatusDetail();
     }
 
     if (saveInd) {
@@ -2191,8 +2198,7 @@ async function runLrcAnchoredNeuralAlign() {
     neuralAlignIcon.textContent = '✅';
     neuralAlignBtnText.textContent = 'Aligned!';
     setTimeout(() => {
-      neuralAlignIcon.textContent = originalIcon;
-      neuralAlignBtnText.textContent = originalText;
+      updateHeaderAlignButton(currentSong);
       btnNeuralAlign.disabled = false;
     }, 2000);
   } catch (err) {
@@ -2212,7 +2218,7 @@ const alignMenuDropdown = document.getElementById('align-menu-dropdown');
 const alignStatusDetail = document.getElementById('align-status-detail');
 
 function _inferActiveLyricVersion(song) {
-  if (!song) return 'lrc';
+  if (!song) return 'heuristic';
   if (['lrc', 'deep', 'asr_0.6b', 'asr_1.7b', 'asr'].includes(song.active_lyric_version)) {
     return song.active_lyric_version;
   }
@@ -2221,7 +2227,10 @@ function _inferActiveLyricVersion(song) {
   if (m.includes('0.6b')) return 'asr_0.6b';
   if (m.includes('asr') || m.includes('qwen')) return 'asr_0.6b';
   if (m.includes('global_mms') || m.includes('deep')) return 'deep';
-  return 'lrc';
+  if (m.includes('lrc_heuristic') || m.includes('heuristic')) return 'heuristic';
+  if (m.includes('lrc_mms')) return 'lrc';
+  if (song.lyrics_neural_aligned) return 'lrc';
+  return 'heuristic';
 }
 
 function _lyricVersionLabel(key) {
@@ -2250,7 +2259,7 @@ async function switchLyricVersion(versionKey) {
     currentSong = updated;
     if (typeof renderInteractiveChart === 'function') renderInteractiveChart();
     if (typeof updateTextOutputs === 'function') updateTextOutputs();
-    if (typeof updateNeuralAlignUI === 'function') updateNeuralAlignUI();
+    updateHeaderAlignButton(updated);
     updateAlignStatusDetail();
     showTaskBanner(`✓ Switched to ${_lyricVersionLabel(versionKey)}`, 100, 'ready');
     setTimeout(() => { if (!currentStemStatus?.in_progress) hideTaskBanner(); }, 2500);
@@ -2282,7 +2291,7 @@ function updateAlignStatusDetail() {
   else if (method === 'global_mms_vocals') statusLine = '🎯 Deep Align (MMS_FA · vocals stem)';
   else if (method === 'global_mms') statusLine = '🎯 Deep Align (MMS_FA · full mix)';
   else if (currentSong.lyrics_neural_aligned) statusLine = '🧠 LRC-Anchored Align (MMS_FA)';
-  else if (currentSong.lyrics_aligned) statusLine = '♪ Heuristic LRC timestamps';
+  else if (currentSong.lyrics_aligned) statusLine = '♪ Heuristic LRC timestamps (MMS not run)';
   const stemLine = hasVox ? 'Stems: Ready (vocals.opus)' : 'Stems: Not separated (using full mix)';
   alignStatusDetail.innerHTML = `<strong style="color: var(--text-main);">${statusLine}</strong><br>${stemLine}`;
 
@@ -2293,7 +2302,7 @@ function updateAlignStatusDetail() {
     {
       key: 'lrc',
       title: '🧠 LRC-Anchored Align',
-      desc: 'Best when online/embedded LRC timestamps are mostly in sync. Tightens every word to the music.',
+      desc: 'Best when online/embedded LRC timestamps are mostly in sync. Runs Meta MMS_FA to tighten every word to the music.',
       run: () => runLrcAnchoredNeuralAlign(),
     },
     {

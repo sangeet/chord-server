@@ -555,6 +555,20 @@ async def get_deep_align_status(song_id: str):
 
 import time
 
+_LYRIC_VERSION_LABELS = {
+    "lrc": "LRC-Anchored Align",
+    "heuristic": "Heuristic LRC timestamps",
+    "deep": "Deep Align (Ignore LRC)",
+    "asr": "Offline Transcribe + Align",
+    "asr_0.6b": "Offline Transcribe (0.6B) + Align",
+    "asr_1.7b": "Offline Transcribe (1.7B) + Align",
+}
+
+
+def _default_align_method(version_key: str) -> str:
+    return {"lrc": "lrc_mms", "heuristic": "lrc_heuristic"}.get(version_key, "global_mms")
+
+
 def _infer_lyric_version_key(song_data: dict) -> str:
     cur = song_data.get("active_lyric_version")
     if cur in ("lrc", "deep", "asr_0.6b", "asr_1.7b", "asr"):
@@ -568,7 +582,13 @@ def _infer_lyric_version_key(song_data: dict) -> str:
         return "asr_0.6b"
     if "global_mms" in method or "deep" in method:
         return "deep"
-    return "lrc"
+    if "lrc_heuristic" in method or "heuristic" in method:
+        return "heuristic"
+    if "lrc_mms" in method:
+        return "lrc"
+    if song_data.get("lyrics_neural_aligned"):
+        return "lrc"
+    return "heuristic"
 
 
 def _make_lyric_overlay(bars: list, full_transcript: str, lrc_lyrics: str, method: str, label: str) -> dict:
@@ -596,16 +616,8 @@ def _persist_lyric_version(song_id: str, song_data: dict, version_key: str, bars
     if has_existing_lyrics:
         prev_key = _infer_lyric_version_key(song_data)
         if prev_key not in versions and prev_key != version_key:
-            prev_label = {
-                "lrc": "LRC-Anchored Align",
-                "deep": "Deep Align (Ignore LRC)",
-                "asr": "Offline Transcribe + Align",
-                "asr_0.6b": "Offline Transcribe (0.6B) + Align",
-                "asr_1.7b": "Offline Transcribe (1.7B) + Align",
-            }.get(prev_key, prev_key)
-            prev_method = song_data.get("lyrics_align_method") or (
-                "lrc_mms" if prev_key == "lrc" else "global_mms"
-            )
+            prev_label = _LYRIC_VERSION_LABELS.get(prev_key, prev_key)
+            prev_method = song_data.get("lyrics_align_method") or _default_align_method(prev_key)
             versions[prev_key] = _make_lyric_overlay(
                 existing_bars,
                 song_data.get("full_transcript", ""),
@@ -645,8 +657,8 @@ async def switch_lyric_version_endpoint(song_id: str, payload: dict = Body(...))
             cur_bars,
             song_data.get("full_transcript", ""),
             song_data.get("lrc_lyrics", ""),
-            song_data.get("lyrics_align_method") or ("lrc_mms" if cur_key == "lrc" else "global_mms"),
-            {"lrc": "LRC-Anchored Align", "deep": "Deep Align (Ignore LRC)", "asr": "Offline Transcribe + Align"}.get(cur_key, cur_key),
+            song_data.get("lyrics_align_method") or _default_align_method(cur_key),
+            _LYRIC_VERSION_LABELS.get(cur_key, cur_key),
         )
 
     entry = versions[target]
@@ -666,15 +678,17 @@ async def switch_lyric_version_endpoint(song_id: str, payload: dict = Body(...))
             nb.pop("word_timings", None)
         new_bars.append(nb)
 
+    entry_method = entry.get("method") or _default_align_method(target)
+    is_neural = entry_method not in ("lrc_heuristic", "heuristic")
     updated = lm.update_song_data(song_id, {
         "bars": new_bars,
         "full_transcript": entry.get("full_transcript", ""),
         "lrc_lyrics": entry.get("lrc_lyrics", song_data.get("lrc_lyrics", "")),
         "lyrics_aligned": True,
-        "lyrics_neural_aligned": True,
-        "lyrics_align_method": entry.get("method", target),
+        "lyrics_neural_aligned": is_neural,
+        "lyrics_align_method": entry_method,
         "lyric_versions": versions,
-        "active_lyric_version": target,
+        "active_lyric_version": target if is_neural else None,
     })
     return JSONResponse(updated or song_data)
 
