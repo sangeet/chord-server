@@ -5,7 +5,7 @@ Pre-download all runtime ML models for Offline Chord Finder.
 Run once during initial setup so the app works reliably offline without
 unexpected mid-session downloads or failed fetches:
   1. Verifies bundled BTC chord recognition weights (btc_engine/test/*.pt)
-  2. Downloads the vocals-first UVR-MDX-NET-Voc_FT.onnx (~67 MB) for stem separation
+  2. Downloads the vocals-first Kim_Vocal_1.onnx (~67 MB) for stem separation
   3. Downloads Meta MMS_FA bundle for multilingual lyric forced alignment
 """
 

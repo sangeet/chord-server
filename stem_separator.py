@@ -1,7 +1,7 @@
 """
 Vocal / Instrumental Stem Separation for Offline Chord Finder.
 
-Uses the vocals-first ONNX MDX-Net model (UVR-MDX-NET-Voc_FT.onnx) via
+Uses the vocals-first ONNX MDX-Net model (Kim_Vocal_1.onnx) via
 audio-separator on CPU (fast & lightweight without requiring CUDA/ROCm).
 Stems are cached as 96k Opus files under:
     library/stems/<song_id>/vocals.opus
@@ -150,6 +150,24 @@ def _classify_stem_output(path: str) -> str:
     return min(matches)[1] if matches else ""
 
 
+def _prepare_input_wav(source_audio: str, dest_wav: str) -> None:
+    """Decode the source to a clean 44.1 kHz stereo 16-bit WAV before separation.
+
+    Feeding compressed audio (e.g. 48 kHz Opus) directly to audio-separator makes
+    its MDX instrumental stem pick up inverted vocal residue. Pre-decoding with
+    ffmpeg keeps the separation identical to the clean experiment results.
+    """
+    cmd = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", source_audio,
+        "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le",
+        dest_wav,
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"FFmpeg input decode failed: {res.stderr.strip()}")
+
+
 def _run_separation_worker(source_audio: str, song_dir: str, model_name: str) -> None:
     """Entry point executed inside a subprocess so progress can be streamed & RAM reclaimed."""
     from audio_separator.separator import Separator
@@ -159,19 +177,23 @@ def _run_separation_worker(source_audio: str, song_dir: str, model_name: str) ->
 
     print("STEM_STAGE:Loading separation model...", flush=True)
     with tempfile.TemporaryDirectory(prefix="stems_") as tmp_dir:
+        prepared_wav = os.path.join(tmp_dir, "input.wav")
+        out_dir = os.path.join(tmp_dir, "out")
+        os.makedirs(out_dir, exist_ok=True)
         separator = Separator(
-            output_dir=tmp_dir,
+            output_dir=out_dir,
             output_format="WAV",
             model_file_dir=MODEL_CACHE_DIR,
         )
         separator.load_model(model_filename=model_name)
+        _prepare_input_wav(source_audio, prepared_wav)
         print("STEM_STAGE:Separating vocals & background...", flush=True)
-        output_files = separator.separate(source_audio)
+        output_files = separator.separate(prepared_wav)
 
         vocals_wav = None
         inst_wav = None
         for fname in output_files:
-            full_p = fname if os.path.isabs(fname) else os.path.join(tmp_dir, fname)
+            full_p = fname if os.path.isabs(fname) else os.path.join(out_dir, fname)
             stem = _classify_stem_output(full_p)
             if stem == "vocals":
                 vocals_wav = full_p

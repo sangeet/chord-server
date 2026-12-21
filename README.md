@@ -13,7 +13,7 @@ Everything runs locally on **CPU** (Linux & macOS).
 ## Features
 
 - **Offline Chord & Key Analysis:** Vendored BTC 170-chord neural model (`btc_engine/`) with flicker smoothing, walking-bass slash-chord detection, and Krumhansl-Schmuckler key estimation.
-- **Vocal / Instrumental Stem Separation:** Vocals-first ONNX MDX-Net (`UVR-MDX-NET-Voc_FT.onnx`, ~67 MB, auto-downloaded on first use) outputting cached 96k Opus stems with instant zero-hitch `Full | Vox | BG` switching and a Batch Stem Manager queue. Stems are tagged with the model that produced them, so older-model caches are treated as stale and can be re-separated from the Stems button or Batch Manager.
+- **Vocal / Instrumental Stem Separation:** Vocals-first ONNX MDX-Net (`Kim_Vocal_1.onnx`, ~67 MB, auto-downloaded on first use) outputting cached 96k Opus stems with instant zero-hitch `Full | Vox | BG` switching and a Batch Stem Manager queue. Stems are tagged with the model that produced them, so older-model caches are treated as stale and can be re-separated from the Stems button or Batch Manager.
 - **Multilingual Lyric Alignment:**
   - Online synced lyrics search (`syncedlyrics`) + plain-text paste support.
   - **LRC-Anchored** and **Deep Re-Align (Ignore LRC)** using Meta `MMS_FA` forced alignment (prefers `vocals.opus` when stems exist).
@@ -85,7 +85,7 @@ chmod +x start.sh
 ```
 
 ### Why `--no-deps` for `audio-separator`?
-`audio-separator` lists `diffq` as a dependency for Demucs models. `diffq` requires C compilation and Python development headers (`python3-dev`), which often fails on fresh machines or Python 3.13+. This app only uses the **ONNX MDX-Net** model (`UVR-MDX-NET-Voc_FT.onnx`), so installing `audio-separator` with `--no-deps` plus the wheel-only packages in `requirements.txt` avoids compiling anything from source.
+`audio-separator` lists `diffq` as a dependency for Demucs models. `diffq` requires C compilation and Python development headers (`python3-dev`), which often fails on fresh machines or Python 3.13+. This app only uses the **ONNX MDX-Net** model (`Kim_Vocal_1.onnx`), so installing `audio-separator` with `--no-deps` plus the wheel-only packages in `requirements.txt` avoids compiling anything from source.
 
 > **macOS note:** If `soundfile` or `librosa` reports a missing `libsndfile`, install it with `brew install libsndfile`.
 
@@ -123,7 +123,7 @@ Songs, audio, and stems persist in `./library`, and downloaded models persist in
 - **Stem separation:** ~1.0× realtime on a modern 16-thread laptop CPU (~3 min for a 3-min song; slower on older CPUs), ~6 MB per song cached as 96k Opus in `library/stems/`.
 - **Model downloads:**
   - `btc_engine/` weights (~36 MB) are already included in this repo.
-  - `UVR-MDX-NET-Voc_FT.onnx` (~67 MB) downloads automatically on first stem separation.
+  - `Kim_Vocal_1.onnx` (~67 MB) downloads automatically on first stem separation.
   - Meta `MMS_FA` weights download automatically on first lyric alignment.
 
 ---
@@ -134,4 +134,4 @@ Released under the [MIT License](LICENSE).
 
 - **BTC Chord Recognition** (`btc_engine/`): vendored; see `btc_engine/LICENSE`.
 - **Meta MMS_FA**: downloaded on demand via `torchaudio`.
-- **UVR-MDX-Net (`UVR-MDX-NET-Voc_FT.onnx`)**: downloaded on demand via `audio-separator`.
+- **UVR-MDX-Net (`Kim_Vocal_1.onnx`)**: downloaded on demand via `audio-separator`.
