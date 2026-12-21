@@ -11,7 +11,10 @@ from datetime import datetime
 import mutagen
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-LIBRARY_DIR = os.path.join(BASE_DIR, "library")
+# CHORD_LIBRARY_DIR lets installs, tests, and experiments keep user data outside the code dir.
+LIBRARY_DIR = os.path.abspath(os.path.expanduser(
+    os.environ.get("CHORD_LIBRARY_DIR") or os.path.join(BASE_DIR, "library")
+))
 SONGS_DIR = os.path.join(LIBRARY_DIR, "songs")
 AUDIO_DIR = os.path.join(LIBRARY_DIR, "audio")
 
@@ -491,4 +494,3 @@ def delete_song(song_id):
         shutil.rmtree(stems_dir, ignore_errors=True)
 
     return deleted
-
