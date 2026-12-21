@@ -53,7 +53,7 @@ flowchart LR
 ![Drag and drop word alignment in Canvas editor](screenshots/04-drag-drop-align.webp)
 
 ### 5. Live Playback, Auto-Scroll & Instant Vocal/Backing Switching
-- **Vocals-first ONNX MDX-Net (`Kim_Vocal_1.onnx`)** separates tracks into compact 96k Opus files (`vocals.opus` and `instrumental.opus`) with a sequential **Batch Manager** queue.
+- **Vocals-first ONNX MDX-Net (`Kim_Vocal_1.onnx`)** separates tracks into compact 96k Opus files (`vocals.opus` and `instrumental.opus`) with a sequential **Batch Manager** queue. Per-stem least-squares gains restore the original mix level (instrumental-only sections match the full track) with a peak limiter for headroom.
 - Preloaded hidden `<audio>` tracks allow **instant mute/unmute switching** between `Full | Vox | BG` with zero re-buffering hitch.
 - Floating bottom-right **Play/Pause**, **Vocals**, and **Instruments** buttons make one-handed tablet use effortless while the chart auto-scrolls with playback.
 

@@ -104,11 +104,20 @@ def get_stem_status(song_id: str) -> Dict:
     }
 
 
-def _transcode_to_opus(input_wav: str, output_opus: str, bitrate: str = "96k") -> None:
+def _transcode_to_opus(input_wav: str, output_opus: str, bitrate: str = "96k", gain: float = 1.0) -> None:
     tmp_out = output_opus + ".tmp.opus"
-    cmd = [
-        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-        "-i", input_wav,
+    filters = []
+    if gain and abs(gain - 1.0) > 0.01:
+        filters.append(f"volume={gain:.6f}")
+        if gain > 1.0:
+            # alimiter with a 5 ms attack has a 219-sample lookahead at 44.1 kHz;
+            # trim and pad so the stem stays sample-aligned with the original mix.
+            filters.append("alimiter=limit=0.90:attack=5:release=50:level=disabled")
+            filters.append("atrim=start_sample=219,asetpts=PTS-STARTPTS,apad=pad_len=219")
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", input_wav]
+    if filters:
+        cmd += ["-af", ",".join(filters)]
+    cmd += [
         "-c:a", "libopus",
         "-b:a", bitrate,
         "-vbr", "on",
@@ -168,6 +177,32 @@ def _prepare_input_wav(source_audio: str, dest_wav: str) -> None:
         raise RuntimeError(f"FFmpeg input decode failed: {res.stderr.strip()}")
 
 
+def _compute_stem_gains(mix_wav: str, vocals_wav: str, inst_wav: str):
+    """Least-squares gains so that vocal_gain*vocals + inst_gain*inst ≈ mix.
+
+    The separator attenuates vocals and instrumental by different amounts;
+    restoring each stem's true scale makes instrumental-only sections match
+    the original track's loudness while keeping the stems' balance intact.
+    """
+    import math
+    import numpy as np
+    import soundfile as sf
+
+    mix, _ = sf.read(mix_wav, always_2d=True, dtype="float64")
+    v, _ = sf.read(vocals_wav, always_2d=True, dtype="float64")
+    i, _ = sf.read(inst_wav, always_2d=True, dtype="float64")
+    n = min(len(mix), len(v), len(i))
+    m = mix[:n].mean(axis=1)
+    vv = v[:n].mean(axis=1)
+    ii = i[:n].mean(axis=1)
+    coef, *_ = np.linalg.lstsq(np.stack([vv, ii], axis=1), m, rcond=None)
+
+    def sane(x: float, fallback: float = 1.0) -> float:
+        return x if math.isfinite(x) and 0.05 < x < 5.0 else fallback
+
+    return sane(float(coef[0])), sane(float(coef[1]))
+
+
 def _run_separation_worker(source_audio: str, song_dir: str, model_name: str) -> None:
     """Entry point executed inside a subprocess so progress can be streamed & RAM reclaimed."""
     from audio_separator.separator import Separator
@@ -203,10 +238,15 @@ def _run_separation_worker(source_audio: str, song_dir: str, model_name: str) ->
         if not vocals_wav or not inst_wav:
             raise RuntimeError(f"Expected vocals and instrumental outputs, got: {output_files}")
 
+        vocal_gain, inst_gain = _compute_stem_gains(prepared_wav, vocals_wav, inst_wav)
         print("STEM_STAGE:Encoding Opus stems...", flush=True)
-        _transcode_to_opus(vocals_wav, os.path.join(song_dir, "vocals.opus"))
-        _transcode_to_opus(inst_wav, os.path.join(song_dir, "instrumental.opus"))
-        lm.write_stem_meta(os.path.basename(os.path.normpath(song_dir)), model_name)
+        _transcode_to_opus(vocals_wav, os.path.join(song_dir, "vocals.opus"), gain=vocal_gain)
+        _transcode_to_opus(inst_wav, os.path.join(song_dir, "instrumental.opus"), gain=inst_gain)
+        lm.write_stem_meta(
+            os.path.basename(os.path.normpath(song_dir)),
+            model_name,
+            extra={"gains": {"vocals": round(vocal_gain, 4), "instrumental": round(inst_gain, 4)}},
+        )
     print("STEM_STAGE:Done", flush=True)
 
 

@@ -52,17 +52,20 @@ def get_stem_cache_state(song_id):
     }
 
 
-def write_stem_meta(song_id, model_name):
+def write_stem_meta(song_id, model_name, extra=None):
     """Record which separation model produced a song's cached stems."""
     stem_dir = os.path.join(LIBRARY_DIR, "stems", song_id)
     os.makedirs(stem_dir, exist_ok=True)
     meta_path = os.path.join(stem_dir, STEM_META_FILENAME)
     tmp_path = meta_path + ".tmp"
+    payload = {
+        "model": model_name,
+        "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    if extra:
+        payload.update(extra)
     with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(
-            {"model": model_name, "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
-            f,
-        )
+        json.dump(payload, f)
     os.replace(tmp_path, meta_path)
 
 def compute_song_id(file_bytes=None, file_path=None, filename=""):

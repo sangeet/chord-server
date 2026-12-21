@@ -13,7 +13,7 @@ Everything runs locally on **CPU** (Linux & macOS).
 ## Features
 
 - **Offline Chord & Key Analysis:** Vendored BTC 170-chord neural model (`btc_engine/`) with flicker smoothing, walking-bass slash-chord detection, and Krumhansl-Schmuckler key estimation.
-- **Vocal / Instrumental Stem Separation:** Vocals-first ONNX MDX-Net (`Kim_Vocal_1.onnx`, ~67 MB, auto-downloaded on first use) outputting cached 96k Opus stems with instant zero-hitch `Full | Vox | BG` switching and a Batch Stem Manager queue. Stems are tagged with the model that produced them, so older-model caches are treated as stale and can be re-separated from the Stems button or Batch Manager.
+- **Vocal / Instrumental Stem Separation:** Vocals-first ONNX MDX-Net (`Kim_Vocal_1.onnx`, ~67 MB, auto-downloaded on first use) outputting cached 96k Opus stems with instant zero-hitch `Full | Vox | BG` switching and a Batch Stem Manager queue. Stems are loudness-normalized to the original mix (separate per-stem gains + peak limiter) and tagged with the model that produced them, so older-model caches are treated as stale and can be re-separated from the Stems button or Batch Manager.
 - **Multilingual Lyric Alignment:**
   - Online synced lyrics search (`syncedlyrics`) + plain-text paste support.
   - **LRC-Anchored** and **Deep Re-Align (Ignore LRC)** using Meta `MMS_FA` forced alignment (prefers `vocals.opus` when stems exist).
