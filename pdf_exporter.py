@@ -12,49 +12,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
-SEMITONES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-SEMITONES_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
-FLAT_TO_SHARP = {'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#'}
-
-
-def _simplify_chord(chord: str) -> str:
-    if not chord or chord == '--':
-        return chord
-    parts = chord.split('/')
-    out = []
-    for idx, part in enumerate(parts):
-        if idx > 0:
-            out.append(part)
-            continue
-        m = re.match(r'^([A-G][b#]?)(.*)$', part)
-        if not m:
-            out.append(part)
-            continue
-        root, q = m.group(1), m.group(2)
-        is_min = q.startswith('m') and not q.startswith('maj')
-        out.append(f"{root}m" if is_min else root)
-    return '/'.join(out)
-
-
-def format_chord(chord: str, transpose: int = 0, mode: str = 'flat', simplify: bool = False) -> str:
-    if not chord or chord == '--':
-        return chord or ''
-    scale = SEMITONES_FLAT if mode == 'flat' else SEMITONES_SHARP
-    parts = []
-    for p in chord.split('/'):
-        m = re.match(r'^([A-G][b#]?)(.*)$', p)
-        if not m:
-            parts.append(p)
-            continue
-        root, qual = m.group(1), m.group(2)
-        root = FLAT_TO_SHARP.get(root, root)
-        if root not in SEMITONES_SHARP:
-            parts.append(p)
-            continue
-        new_idx = (SEMITONES_SHARP.index(root) + transpose) % 12
-        parts.append(scale[new_idx] + qual)
-    res = '/'.join(parts)
-    return _simplify_chord(res) if simplify else res
+from chord_utils import format_chord
 
 
 def _safe_ascii(text: str) -> str:

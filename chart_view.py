@@ -9,60 +9,7 @@ import html
 import json
 import re
 
-SEMITONES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-SEMITONES_FLAT  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
-
-SHARP_TO_FLAT = {
-    'C#': 'Db', 'D#': 'Eb', 'F#': 'Gb', 'G#': 'Ab', 'A#': 'Bb'
-}
-FLAT_TO_SHARP = {
-    'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#'
-}
-
-def normalize_chord_root(root):
-    return FLAT_TO_SHARP.get(root, root)
-
-def convert_chord_accidental(chord_str, mode='flat'):
-    """Converts chord root and slash bass note to flat or sharp representation."""
-    if not chord_str:
-        return chord_str
-    parts = chord_str.split('/')
-    converted = []
-    mapping = SHARP_TO_FLAT if mode == 'flat' else FLAT_TO_SHARP
-    for p in parts:
-        m = re.match(r'^([A-G][b#]?)(.*)$', p.strip())
-        if not m:
-            converted.append(p)
-            continue
-        root, quality = m.group(1), m.group(2)
-        new_root = mapping.get(root, root)
-        converted.append(new_root + quality)
-    return '/'.join(converted)
-
-def transpose_chord_name(chord_str, semitones, mode='flat'):
-    """Transpose a chord string like 'Em7', 'G/B', 'F#m' by N semitones, respecting accidental mode."""
-    if not chord_str:
-        return chord_str
-        
-    parts = chord_str.split('/')
-    transposed_parts = []
-    semitone_list = SEMITONES_FLAT if mode == 'flat' else SEMITONES_SHARP
-    
-    for p in parts:
-        m = re.match(r'^([A-G][b#]?)(.*)$', p.strip())
-        if not m:
-            transposed_parts.append(p)
-            continue
-        root, quality = m.group(1), m.group(2)
-        norm_root = normalize_chord_root(root)
-        if norm_root in SEMITONES_SHARP:
-            idx = SEMITONES_SHARP.index(norm_root)
-            new_root = semitone_list[(idx + semitones) % 12]
-            transposed_parts.append(new_root + quality)
-        else:
-            transposed_parts.append(p)
-            
-    return '/'.join(transposed_parts)
+from chord_utils import convert_chord_accidental, transpose_chord as transpose_chord_name
 
 def chunk_bars_into_ug_phrases(bars):
     """

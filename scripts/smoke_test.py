@@ -90,6 +90,7 @@ def make_fixture(lib_dir):
 
 def run_helper_checks():
     from chord_analyzer import estimate_key_from_chords
+    from chord_utils import convert_chord_accidental, transpose_chord
     from pdf_exporter import format_chord
     import lyrics_transcriber as lt
 
@@ -106,6 +107,8 @@ def run_helper_checks():
         "Chord transpose + simplify",
         format_chord("Cmaj7", transpose=2, mode="sharp", simplify=True) == "D",
     )
+    check("Accidental conversion", convert_chord_accidental("C#m7", "flat") == "Dbm7")
+    check("Slash chord transpose", transpose_chord("G/B", 2, "sharp") == "A/C#")
 
     shifted = lt.shift_lrc_timestamps("[00:10.00] hello", 2)
     check("LRC timestamp shift", "[00:12.00] hello" in shifted, repr(shifted))

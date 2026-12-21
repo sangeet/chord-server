@@ -17,6 +17,7 @@ if ENGINE_DIR not in sys.path:
 
 from btc_model import BTC_model
 from utils.hparams import HParams
+from chord_utils import ROOT_LIST
 
 # Chords vocabulary definitions
 IDX2CHORD_25 = [
@@ -25,7 +26,6 @@ IDX2CHORD_25 = [
     'G#', 'G#:min', 'A', 'A:min', 'A#', 'A#:min', 'B', 'B:min', 'N'
 ]
 
-ROOT_LIST = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 QUALITY_LIST = ['min', 'maj', 'dim', 'aug', 'min6', 'maj6', 'min7', 'minmaj7', 'maj7', '7', 'dim7', 'hdim7', 'sus2', 'sus4']
 
 def build_large_voca_map():
