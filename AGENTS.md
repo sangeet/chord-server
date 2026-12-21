@@ -15,6 +15,8 @@ Self-hosted LAN web application for offline neural chord recognition (BTC), voca
 - **Pre-download all models during setup:** `python3 scripts/download_models.py` (verifies bundled BTC weights and caches `UVR-MDX-NET-Inst_HQ_3.onnx` + Meta `MMS_FA` so users never hit failed downloads mid-session).
 - **Start server:** `./start.sh` (or `python3 server.py`), listening on `0.0.0.0:8085`.
 - **Optional systemd wrapper:** `chord-server` (Linux `systemctl --user`, `chord-finder.service`).
+- **Smoke test:** `python3 scripts/smoke_test.py` — runs the server against a temporary library (never touches real songs) and checks API, PDF, alignment helpers, and `/ws/remote`.
+- **Data dir override:** set `CHORD_LIBRARY_DIR=/path/to/library` to use a non-default data directory; `CHORD_SERVER_PORT` overrides port 8085.
 - **Reloading:** Backend (`*.py`) changes require restarting the server. `index.html`, `static/style.css`, and `static/app.js` are served dynamically — always bump the `?v=...` cache-buster in `index.html` when changing `static/*`.
 
 ## Key Files
@@ -28,6 +30,9 @@ Self-hosted LAN web application for offline neural chord recognition (BTC), voca
 - `static/style.css` — All main app styles (warm parchment light theme, dark theme, 3-row toolbar, overflow menus, floating FABs, modals).
 - `static/app.js` — Main app JS (library sidebar, playback, zero-hitch preloaded stems, volume & Remote Audio mode, Canvas drag-shift editor, Sheet view, alignment & Shift modals).
 - `chart_view.py` — Standalone clean chart renderer.
+- `scripts/smoke_test.py` — Isolated end-to-end smoke test.
+- `scripts/download_models.py` — Pre-downloads stem and alignment models.
+- `scripts/chord-finder.service` — Template systemd user unit for `chord-server`.
 
 ## Git & Commit Discipline
 - Commit each logical feature or fix cleanly after verification (`python3 -m py_compile` / `node --check` + smoke check).
