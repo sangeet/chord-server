@@ -37,11 +37,14 @@ Everything runs locally on **CPU** (Linux & macOS).
 ## Technical Details
 
 - **Chord analysis:** Vendored BTC 170-chord neural model (`btc_engine/`) with flicker smoothing, walking-bass slash-chord detection, and Krumhansl-Schmuckler key estimation.
-- **Stem separation:** Vocals-first ONNX MDX-Net (`Kim_Vocal_1.onnx`, ~67 MB, auto-downloaded on first use) outputting cached 96k Opus stems, with zero-hitch `Full | Vox | BG` switching and a Batch Stem Manager queue. Stems are loudness-normalized to the original mix (separate per-stem gains + peak limiter) and tagged with the model that produced them, so older-model caches are treated as stale and can be re-separated from the Stems button or Batch Manager.
-- **Lyrics & alignment:** Online synced lyrics search (`syncedlyrics`) + plain-text paste support; **LRC-Anchored** and **Deep Re-Align (Ignore LRC)** using Meta `MMS_FA` forced alignment (prefers `vocals.opus` when stems exist); **Shift / Anchor Lyrics** modal with scoped shifts (`all`, `before`, `after`); optional offline ASR transcription via Qwen3-ASR (`requirements-asr.txt`).
-- **Interface:** Responsive web UI with drag-to-shift Canvas editing, click-to-play chords/words, 12-key dropdown transpose, Simplify Chords toggle, warm parchment light theme & dark theme, and floating mobile/tablet FABs.
-- **PDF export:** Server-side ReportLab PDF matching Sheet view layout (works cleanly on desktop and iOS Safari).
-- **Remote mode:** WebSocket relay at `/ws/remote` keeps song selection, play/pause, seek, stems, mute, volume, chord highlights, and auto-scroll synced between the PC speaker and tablet.
+- **Stem separation:** Vocals-first ONNX MDX-Net (`Kim_Vocal_1.onnx`, ~67 MB, auto-downloaded on first use) outputting cached 96k Opus stems, with zero-hitch `Full | Vox | BG` switching and a Batch Stem Manager queue. Stems are loudness-normalized to the original mix (separate per-stem gains + peak limiter).
+- **Lyrics & alignment:**
+  - **Lyrics sources:** embedded metadata, online synced search (`syncedlyrics`), pasted LRC or plain text, or offline Qwen3-ASR transcription (`0.6B` / `1.7B`, optional `requirements-asr.txt`). Devanagari lyrics are automatically romanized before alignment.
+  - **With LRC timestamps:** timestamps are first slotted into musical bars as a fast baseline, then **LRC-Anchored Align** uses Meta `MMS_FA` forced alignment within each line window for precise word timing. If acoustic alignment fails, the LRC-based placement is kept.
+  - **Without timestamps, or to ignore them:** **Deep Re-Align (Ignore LRC)** runs whole-song `MMS_FA` without relying on timestamps. It uses `vocals.opus` when available, otherwise the full mix; pasted plain text and ASR transcription use this path.
+  - **Offline transcription:** Qwen3-ASR runs on `vocals.opus` when stems exist (otherwise the full mix), then automatically chains into Deep Re-Align.
+  - **Manual control:** drag words onto beats or edit text in the Canvas, or use **Shift / Anchor Lyrics** to offset all lines or only lines before/after a chosen point.
+  - **Saved versions:** LRC-Anchored, Deep, and ASR (`0.6B` / `1.7B`) alignments are stored separately and switchable without overwriting each other.
 
 ---
 
@@ -61,7 +64,7 @@ Verify with `ffmpeg -version`.
 
 If you use an AI coding agent (Antigravity, Claude Code, Codex, Cursor, etc.), you can hand it this repo directly:
 
-> "Set up and start Offline Chord Charts on this machine following `README.md` and `AGENTS.md`. Make sure `ffmpeg` is installed, create a Python virtual environment (prefer Python 3.11 or 3.12), install `requirements.txt` and `audio-separator` using the `--no-deps` ONNX wheel recipe so `diffq` doesn't fail to compile, run `python3 scripts/download_models.py` to pre-download all models, and start the server with `./start.sh`."
+> "Set up and start Offline Chord Charts on this machine following `README.md` and `AGENTS.md`. Make sure `ffmpeg` is installed, create a Python virtual environment (prefer Python 3.11 or 3.12), install `requirements.txt` and `audio-separator` using the `--no-deps` ONNX wheel recipe so `diffq` doesn't fail to compile, run `python3 scripts/download_models.py` to pre-download all models (including `Kim_Vocal_1.onnx` for stem separation and Meta `MMS_FA` for lyric alignment), and start the server with `./start.sh`."
 
 ---
 
@@ -87,7 +90,8 @@ pip install --no-deps audio-separator>=0.40.0
 # 5. Optional: offline lyric transcription (Qwen3-ASR, models download on first use)
 pip install -r requirements-asr.txt
 
-# 6. Pre-download ALL models up front (no mid-session downloads later!)
+# 6. Pre-download ALL models up front: caches Kim_Vocal_1.onnx (~67 MB) for stem
+#    separation and Meta MMS_FA for lyric alignment (no mid-session downloads later!)
 python3 scripts/download_models.py
 
 # 7. Start the server (binds to 0.0.0.0:8085 for LAN access)
@@ -134,8 +138,8 @@ Songs, audio, and stems persist in `./library`, and downloaded models persist in
 - **Stem separation:** ~1.0× realtime on a modern 16-thread laptop CPU (~3 min for a 3-min song; slower on older CPUs), ~6 MB per song cached as 96k Opus in `library/stems/`.
 - **Model downloads:**
   - `btc_engine/` weights (~36 MB) are already included in this repo.
-  - `Kim_Vocal_1.onnx` (~67 MB) downloads automatically on first stem separation.
-  - Meta `MMS_FA` weights download automatically on first lyric alignment.
+  - `Kim_Vocal_1.onnx` (~67 MB) is pre-cached during setup by `python3 scripts/download_models.py` (or downloads automatically on first stem separation if that step is skipped).
+  - Meta `MMS_FA` weights are also pre-cached during setup by `python3 scripts/download_models.py` (or download automatically on first lyric alignment if skipped).
 
 ---
 
