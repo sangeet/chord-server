@@ -1472,6 +1472,10 @@ function _getTranscriptLineCandidates(song) {
   return result;
 }
 
+function _chordEventTime(ev) {
+  return ev.real_start !== undefined ? ev.real_start : ev.start;
+}
+
 function buildLyricLineGroups(bars, song) {
   const result = { groups: [], barLineId: {} };
   if (!Array.isArray(bars) || !bars.length) return result;
@@ -1597,7 +1601,30 @@ function buildSheetDisplayRows(bars, song) {
   const heldThroughBar = [];
   let held = null;
   bars.forEach((bar, idx) => {
-    if (bar.chords && bar.chords.length) held = bar.chords[bar.chords.length - 1];
+    const chords = bar.chords || [];
+    if (chords.length) {
+      const events = Array.isArray(bar.chord_events) && bar.chord_events.length === chords.length
+        ? [...bar.chord_events].sort((a, b) => _chordEventTime(a) - _chordEventTime(b))
+        : null;
+      if (events) {
+        const last = events[events.length - 1];
+        held = {
+          chord: last.chord || chords[chords.length - 1],
+          start: Number(_chordEventTime(last).toFixed(2)),
+          end: Number((last.real_end !== undefined ? last.real_end : last.end).toFixed(2)),
+        };
+      } else {
+        const bStart = bar.start || 0;
+        const bEnd = bar.end || (bStart + 2.0);
+        const step = Math.max(0.1, bEnd - bStart) / chords.length;
+        const lastIdx = chords.length - 1;
+        held = {
+          chord: chords[lastIdx],
+          start: Number((bStart + lastIdx * step).toFixed(2)),
+          end: Number((bStart + (lastIdx + 1) * step).toFixed(2)),
+        };
+      }
+    }
     heldThroughBar[idx] = held;
   });
 
@@ -1633,7 +1660,13 @@ function buildSheetDisplayRows(bars, song) {
     const firstFrag = row.fragments[0];
     if (firstFrag && !firstFrag.useBarChords) {
       const hc = heldThroughBar[firstFrag.barIndex];
-      if (hc) firstFrag.heldChord = hc;
+      if (hc) {
+        firstFrag.heldChord = hc.chord;
+        // Keep the held marker at the chord's real start, but not before the line
+        // it is drawn on begins (so playback highlights markers in visual order).
+        firstFrag.heldChordStart = Number(Math.max(hc.start, firstFrag.bar.start || 0).toFixed(2));
+        firstFrag.heldChordEnd = hc.end;
+      }
     }
     lineRows.push(row);
     rowByLine.set(group.lineIndex, row);
@@ -1805,19 +1838,30 @@ function updateTextOutputs() {
     const bEnd = b.end || (bStart + 2.0);
     const dur = Math.max(0.1, bEnd - bStart);
     const step = dur / chords.length;
+    const events = Array.isArray(b.chord_events) && b.chord_events.length === chords.length
+      ? [...b.chord_events].sort((a, b) => _chordEventTime(a) - _chordEventTime(b))
+      : null;
 
     return chords.map((c, idx) => {
-      const formatted = formatChordAccidental(c);
-      const cStart = Number((bStart + idx * step).toFixed(2));
-      const cEnd = Number((bStart + (idx + 1) * step).toFixed(2));
-      return `<span class="sheet-chord-pill" data-real-start="${cStart}" data-real-end="${cEnd}" data-orig-chord="${escapeHtml(c)}" title="${escapeHtml(formatted)} (${formatTime(cStart)}) • Click to seek">${escapeHtml(formatted)}</span>`;
+      const ev = events ? events[idx] : null;
+      const chordName = (ev && ev.chord) || c;
+      const formatted = formatChordAccidental(chordName);
+      const cStart = Number((ev
+        ? _chordEventTime(ev)
+        : (bStart + idx * step)).toFixed(2));
+      const cEnd = Number((ev
+        ? (ev.real_end !== undefined ? ev.real_end : ev.end)
+        : (bStart + (idx + 1) * step)).toFixed(2));
+      return `<span class="sheet-chord-pill" data-real-start="${cStart}" data-real-end="${cEnd}" data-orig-chord="${escapeHtml(chordName)}" title="${escapeHtml(formatted)} (${formatTime(cStart)}) • Click to seek">${escapeHtml(formatted)}</span>`;
     }).join('');
   }
 
-  function getHeldChordPillHtml(chordName, b) {
+  function getHeldChordPillHtml(chordName, b, startOverride, endOverride) {
     const formatted = formatChordAccidental(chordName);
-    const cStart = Number((b.start || 0).toFixed(2));
-    const cEnd = Number((b.end || ((b.start || 0) + 2.0)).toFixed(2));
+    const cStart = Number((startOverride !== undefined && startOverride !== null
+      ? startOverride : (b.start || 0)).toFixed(2));
+    const cEnd = Number((endOverride !== undefined && endOverride !== null
+      ? endOverride : (b.end || ((b.start || 0) + 2.0))).toFixed(2));
     return `<span class="sheet-chord-pill" data-real-start="${cStart}" data-real-end="${cEnd}" data-orig-chord="${escapeHtml(chordName)}" title="${escapeHtml(formatted)} (${formatTime(cStart)}) • Click to seek">${escapeHtml(formatted)}</span>`;
   }
 
@@ -1884,7 +1928,7 @@ function updateTextOutputs() {
           pillsHtml = getBarChordPillsHtml(b);
         } else if (frag.heldChord) {
           chordLabels = [formatChordAccidental(frag.heldChord)];
-          pillsHtml = getHeldChordPillHtml(frag.heldChord, b);
+          pillsHtml = getHeldChordPillHtml(frag.heldChord, b, frag.heldChordStart, frag.heldChordEnd);
         }
         const ch = chordLabels.join(' ');
 
