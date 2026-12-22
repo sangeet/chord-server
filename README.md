@@ -12,15 +12,15 @@ Everything runs locally on **CPU** (Linux & macOS).
 
 ## Features
 
-- **Offline Chord & Key Analysis:** Vendored BTC 170-chord neural model (`btc_engine/`) with flicker smoothing, walking-bass slash-chord detection, and Krumhansl-Schmuckler key estimation.
-- **Vocal / Instrumental Stem Separation:** Vocals-first ONNX MDX-Net (`Kim_Vocal_1.onnx`, ~67 MB, auto-downloaded on first use) outputting cached 96k Opus stems with instant zero-hitch `Full | Vox | BG` switching and a Batch Stem Manager queue. Stems are loudness-normalized to the original mix (separate per-stem gains + peak limiter) and tagged with the model that produced them, so older-model caches are treated as stale and can be re-separated from the Stems button or Batch Manager.
-- **Multilingual Lyric Alignment:**
-  - Online synced lyrics search (`syncedlyrics`) + plain-text paste support.
-  - **LRC-Anchored** and **Deep Re-Align (Ignore LRC)** using Meta `MMS_FA` forced alignment (prefers `vocals.opus` when stems exist).
-  - **Shift / Anchor Lyrics** modal with scoped shifts (`all`, `before`, `after`).
-- **Interactive Canvas & Sheet Views:** Drag-to-shift chords, click chords/words to play, 12-key dropdown transpose, Simplify Chords toggle, warm parchment light theme & dark theme, floating mobile/tablet FABs.
-- **Direct Vector PDF Export:** Server-side ReportLab PDF matching Sheet view layout (works cleanly on desktop and iOS Safari).
-- **PC Speaker ↔ Tablet Remote Mode (`/ws/remote`):** Play audio through your computer's speakers (e.g. alongside a piano VST / MIDI rig) while controlling song selection, play/pause, seek, stems, mute, and volume silently from your tablet.
+- **Offline Chord & Key Analysis:** Scans a song and calculates its chords and key, with flicker smoothing and walking-bass slash-chord detection.
+- **Vocal / Instrument Stem Separation:** Splits a song into separate vocals and instrumental tracks that you can switch between (Full, Vocals, Background) on the fly — great for practising melodic lines or playing along with the accompaniment.
+- **Lyrics Management & Alignment:**
+  - Fetch synced lyrics online, paste your own lyrics, or transcribe them automatically from the audio (transcription can contain errors).
+  - Align lyrics manually in the Canvas editor, or automatically using the app's alignment models.
+- **Canvas:** Edit a song's lyrics and manually align them to the right places with a clean drag-and-drop interface.
+- **Sheet:** A clean Ultimate Guitar–style chord sheet with playback and transpose support for playing along with your instrument.
+- **PDF Export:** Export the current Sheet view as a PDF for printing or sharing.
+- **PC Speaker ↔ Tablet Remote Mode:** Play audio through your computer's speakers (e.g. alongside a piano VST / MIDI rig) while controlling song selection, play/pause, seek, stems, mute, and volume silently from your tablet.
 
 ---
 
@@ -31,6 +31,17 @@ Everything runs locally on **CPU** (Linux & macOS).
 3. **Lyrics & vocal separation** — Any available lyrics are grabbed automatically during import, while the song is quietly split into separate vocals and background music in the background (so you don't have to wait).
 4. **Add or refine lyrics** — If a song didn't have lyrics yet (or had the wrong ones), fetch them online, paste your own text, or let the app transcribe them offline straight from the isolated vocals.
 5. **Align & compare** — Choose between different alignment styles (or drag any word directly onto the chord where it's sung) until the timing feels right, and switch between saved versions anytime to compare.
+
+---
+
+## Technical Details
+
+- **Chord analysis:** Vendored BTC 170-chord neural model (`btc_engine/`) with flicker smoothing, walking-bass slash-chord detection, and Krumhansl-Schmuckler key estimation.
+- **Stem separation:** Vocals-first ONNX MDX-Net (`Kim_Vocal_1.onnx`, ~67 MB, auto-downloaded on first use) outputting cached 96k Opus stems, with zero-hitch `Full | Vox | BG` switching and a Batch Stem Manager queue. Stems are loudness-normalized to the original mix (separate per-stem gains + peak limiter) and tagged with the model that produced them, so older-model caches are treated as stale and can be re-separated from the Stems button or Batch Manager.
+- **Lyrics & alignment:** Online synced lyrics search (`syncedlyrics`) + plain-text paste support; **LRC-Anchored** and **Deep Re-Align (Ignore LRC)** using Meta `MMS_FA` forced alignment (prefers `vocals.opus` when stems exist); **Shift / Anchor Lyrics** modal with scoped shifts (`all`, `before`, `after`); optional offline ASR transcription via Qwen3-ASR (`requirements-asr.txt`).
+- **Interface:** Responsive web UI with drag-to-shift Canvas editing, click-to-play chords/words, 12-key dropdown transpose, Simplify Chords toggle, warm parchment light theme & dark theme, and floating mobile/tablet FABs.
+- **PDF export:** Server-side ReportLab PDF matching Sheet view layout (works cleanly on desktop and iOS Safari).
+- **Remote mode:** WebSocket relay at `/ws/remote` keeps song selection, play/pause, seek, stems, mute, volume, chord highlights, and auto-scroll synced between the PC speaker and tablet.
 
 ---
 
