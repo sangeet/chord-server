@@ -1453,19 +1453,56 @@ function _normalizeLyricToken(word) {
   return String(word || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
+function _getLrcTimedLines(song) {
+  const entries = [];
+  String((song && song.lrc_lyrics) || '').split(/\r?\n/).forEach(raw => {
+    const m = raw.trim().match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/);
+    if (!m) return;
+    const text = _cleanLyricLineForDisplay(m[3]);
+    if (!text) return;
+    entries.push({
+      time: parseInt(m[1], 10) * 60 + parseFloat(m[2]),
+      norm: _normalizeLyricToken(text),
+    });
+  });
+  return entries;
+}
+
 function _getTranscriptLineCandidates(song) {
   const result = [];
   const seen = new Set();
+  const lrcTimedLines = _getLrcTimedLines(song);
   const sources = [song && song.full_transcript, song && song.lrc_lyrics];
   for (const src of sources) {
     if (!src || !String(src).trim() || seen.has(src)) continue;
     seen.add(src);
     const lines = [];
     String(src).split(/\r?\n/).forEach(raw => {
+      const tm = raw.trim().match(/^\[(\d+):(\d+(?:\.\d+)?)\]/);
       const text = _cleanLyricLineForDisplay(raw);
       if (!text) return;
       const words = _splitLyricDisplayWords(text);
-      if (words.length) lines.push({ text, words });
+      if (words.length) {
+        lines.push({
+          text,
+          words,
+          time: tm ? parseInt(tm[1], 10) * 60 + parseFloat(tm[2]) : null,
+        });
+      }
+    });
+    // full_transcript has no timestamps; match its lines to LRC timestamps in order
+    let lrcCursor = 0;
+    lines.forEach(ln => {
+      if (ln.time !== null || !lrcTimedLines.length) return;
+      const norm = _normalizeLyricToken(ln.text);
+      if (!norm) return;
+      for (let j = lrcCursor; j < lrcTimedLines.length; j++) {
+        if (lrcTimedLines[j].norm === norm) {
+          ln.time = lrcTimedLines[j].time;
+          lrcCursor = j + 1;
+          break;
+        }
+      }
     });
     if (lines.length) result.push(lines);
   }
@@ -1518,6 +1555,7 @@ function buildLyricLineGroups(bars, song) {
         fragments,
         start: bars[fragments[0].barIndex].start || 0,
         end: bars[fragments[fragments.length - 1].barIndex].end || 0,
+        lineStart: Number.isFinite(ln.time) ? ln.time : null,
       });
     });
     const barLineId = {};
@@ -1638,6 +1676,7 @@ function buildSheetDisplayRows(bars, song) {
       fragments: [],
       start: group.start,
       end: group.end,
+      lineStart: group.lineStart,
       firstBarIdx: group.fragments[0].barIndex,
       lastBarIdx: group.fragments[group.fragments.length - 1].barIndex,
     };
@@ -1662,9 +1701,10 @@ function buildSheetDisplayRows(bars, song) {
       const hc = heldThroughBar[firstFrag.barIndex];
       if (hc) {
         firstFrag.heldChord = hc.chord;
-        // Keep the held marker at the chord's real start, but not before the line
-        // it is drawn on begins (so playback highlights markers in visual order).
-        firstFrag.heldChordStart = Number(Math.max(hc.start, firstFrag.bar.start || 0).toFixed(2));
+        // Anchor a held marker to the start of the lyric line it is drawn on,
+        // so clicking it seeks to that line and highlighting stays in visual order.
+        const lineStart = Number.isFinite(row.lineStart) ? row.lineStart : (firstFrag.bar.start || 0);
+        firstFrag.heldChordStart = Number(Math.max(hc.start, lineStart).toFixed(2));
         firstFrag.heldChordEnd = hc.end;
       }
     }
