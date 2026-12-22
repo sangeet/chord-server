@@ -1,10 +1,10 @@
-# Offline Chord Finder & Song Library
+# Offline Chord Charts
 
 A self-hosted LAN web app for musicians to analyze local audio files or YouTube links into **interactive chord-over-lyric charts**, separate **vocals vs. instrumental stems**, **force-align lyrics** (including non-English / multilingual tracks), export **vector PDFs**, and control playback from a **tablet while audio plays through your PC speakers**.
 
 Everything runs locally on **CPU** (Linux & macOS).
 
-![Offline Chord Finder Canvas Overview](docs/screenshots/01-canvas-overview.webp)
+![Offline Chord Charts Canvas Overview](docs/screenshots/01-canvas-overview.webp)
 
 > **Deep dive:** See **[docs/FEATURES.md](docs/FEATURES.md)** for the full architecture diagram, pipeline breakdown, and illustrated feature walkthrough.
 
@@ -50,7 +50,7 @@ Verify with `ffmpeg -version`.
 
 If you use an AI coding agent (Antigravity, Claude Code, Codex, Cursor, etc.), you can hand it this repo directly:
 
-> "Set up and start Offline Chord Finder on this machine following `README.md` and `AGENTS.md`. Make sure `ffmpeg` is installed, create a Python virtual environment (prefer Python 3.11 or 3.12), install `requirements.txt` and `audio-separator` using the `--no-deps` ONNX wheel recipe so `diffq` doesn't fail to compile, run `python3 scripts/download_models.py` to pre-download all models, and start the server with `./start.sh`."
+> "Set up and start Offline Chord Charts on this machine following `README.md` and `AGENTS.md`. Make sure `ffmpeg` is installed, create a Python virtual environment (prefer Python 3.11 or 3.12), install `requirements.txt` and `audio-separator` using the `--no-deps` ONNX wheel recipe so `diffq` doesn't fail to compile, run `python3 scripts/download_models.py` to pre-download all models, and start the server with `./start.sh`."
 
 ---
 
