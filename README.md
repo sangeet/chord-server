@@ -13,7 +13,7 @@ Everything runs locally on **CPU** (Linux & macOS).
 ## Features
 
 - **Offline Chord & Key Analysis:** Scans a song and calculates its chords and key, with flicker smoothing and walking-bass slash-chord detection.
-- **Vocal / Instrument Stem Separation:** Splits a song into separate vocals and instrumental tracks that you can switch between (Full, Vocals, Background) on the fly — great for practising melodic lines or playing along with the accompaniment.
+- **Vocal / Instrument Stem Separation:** Splits a song into separate vocals and instrumental tracks that you can switch between (Full, Vocals, Background) on the fly — great for practising melodic lines or practising an accompaniment with just the vocals.
 - **Lyrics Management & Alignment:**
   - Fetch synced lyrics online, paste your own lyrics, or transcribe them automatically from the audio (transcription can contain errors).
   - Align lyrics manually in the Canvas editor, or automatically using the app's alignment models.
