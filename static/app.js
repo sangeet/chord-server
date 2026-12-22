@@ -1513,6 +1513,27 @@ function _chordEventTime(ev) {
   return ev.real_start !== undefined ? ev.real_start : ev.start;
 }
 
+function getBarChordEvents(b) {
+  const chords = (b && b.chords) || [];
+  if (!chords.length) return [];
+  const bStart = b.start || 0;
+  const bEnd = b.end || (bStart + 2.0);
+  const step = Math.max(0.1, bEnd - bStart) / chords.length;
+  const events = Array.isArray(b.chord_events) && b.chord_events.length === chords.length
+    ? [...b.chord_events].sort((a, b) => _chordEventTime(a) - _chordEventTime(b))
+    : null;
+  return chords.map((c, idx) => {
+    const ev = events ? events[idx] : null;
+    return {
+      chord: (ev && ev.chord) || c,
+      start: Number((ev ? _chordEventTime(ev) : (bStart + idx * step)).toFixed(2)),
+      end: Number((ev
+        ? (ev.real_end !== undefined ? ev.real_end : ev.end)
+        : (bStart + (idx + 1) * step)).toFixed(2)),
+    };
+  });
+}
+
 function buildLyricLineGroups(bars, song) {
   const result = { groups: [], barLineId: {} };
   if (!Array.isArray(bars) || !bars.length) return result;
@@ -1639,29 +1660,10 @@ function buildSheetDisplayRows(bars, song) {
   const heldThroughBar = [];
   let held = null;
   bars.forEach((bar, idx) => {
-    const chords = bar.chords || [];
-    if (chords.length) {
-      const events = Array.isArray(bar.chord_events) && bar.chord_events.length === chords.length
-        ? [...bar.chord_events].sort((a, b) => _chordEventTime(a) - _chordEventTime(b))
-        : null;
-      if (events) {
-        const last = events[events.length - 1];
-        held = {
-          chord: last.chord || chords[chords.length - 1],
-          start: Number(_chordEventTime(last).toFixed(2)),
-          end: Number((last.real_end !== undefined ? last.real_end : last.end).toFixed(2)),
-        };
-      } else {
-        const bStart = bar.start || 0;
-        const bEnd = bar.end || (bStart + 2.0);
-        const step = Math.max(0.1, bEnd - bStart) / chords.length;
-        const lastIdx = chords.length - 1;
-        held = {
-          chord: chords[lastIdx],
-          start: Number((bStart + lastIdx * step).toFixed(2)),
-          end: Number((bStart + (lastIdx + 1) * step).toFixed(2)),
-        };
-      }
+    const events = getBarChordEvents(bar);
+    if (events.length) {
+      const last = events[events.length - 1];
+      held = { chord: last.chord, start: last.start, end: last.end };
     }
     heldThroughBar[idx] = held;
   });
@@ -1872,26 +1874,13 @@ function updateTextOutputs() {
   const usedSectionBreaks = new Set();
 
   function getBarChordPillsHtml(b) {
-    const chords = b.chords || [];
-    if (!chords.length) return '&nbsp;';
-    const bStart = b.start || 0;
-    const bEnd = b.end || (bStart + 2.0);
-    const dur = Math.max(0.1, bEnd - bStart);
-    const step = dur / chords.length;
-    const events = Array.isArray(b.chord_events) && b.chord_events.length === chords.length
-      ? [...b.chord_events].sort((a, b) => _chordEventTime(a) - _chordEventTime(b))
-      : null;
-
-    return chords.map((c, idx) => {
-      const ev = events ? events[idx] : null;
-      const chordName = (ev && ev.chord) || c;
+    const events = getBarChordEvents(b);
+    if (!events.length) return '&nbsp;';
+    return events.map(ev => {
+      const chordName = ev.chord;
       const formatted = formatChordAccidental(chordName);
-      const cStart = Number((ev
-        ? _chordEventTime(ev)
-        : (bStart + idx * step)).toFixed(2));
-      const cEnd = Number((ev
-        ? (ev.real_end !== undefined ? ev.real_end : ev.end)
-        : (bStart + (idx + 1) * step)).toFixed(2));
+      const cStart = ev.start;
+      const cEnd = ev.end;
       return `<span class="sheet-chord-pill" data-real-start="${cStart}" data-real-end="${cEnd}" data-orig-chord="${escapeHtml(chordName)}" title="${escapeHtml(formatted)} (${formatTime(cStart)}) • Click to seek">${escapeHtml(formatted)}</span>`;
     }).join('');
   }
@@ -1942,8 +1931,9 @@ function updateTextOutputs() {
         for (const b of row.bars) {
           if (!b.chords || !b.chords.length) continue;
           const pillsHtml = getBarChordPillsHtml(b);
+          const firstEvent = getBarChordEvents(b)[0];
           chordItems.push(`
-            <div class="rendered-chord-word rendered-chord-only-item" data-start="${b.start || 0}" data-end="${b.end || 0}" title="Bar ${(b.index ?? '')} • Click to seek">
+            <div class="rendered-chord-word rendered-chord-only-item" data-start="${firstEvent ? firstEvent.start : (b.start || 0)}" data-end="${b.end || 0}" title="Bar ${(b.index ?? '')} • Click to seek">
               <div class="rendered-chord-slot">${pillsHtml}</div>
               <div class="rendered-lyric-slot">&nbsp;</div>
             </div>
@@ -1963,11 +1953,15 @@ function updateTextOutputs() {
         const ly = frag.text || '';
         let chordLabels = [];
         let pillsHtml = '&nbsp;';
+        let pairStart = b.start || 0;
         if (frag.useBarChords) {
-          chordLabels = (b.chords || []).map(c => formatChordAccidental(c));
+          const barEvents = getBarChordEvents(b);
+          chordLabels = barEvents.map(ev => formatChordAccidental(ev.chord));
+          if (barEvents.length) pairStart = barEvents[0].start;
           pillsHtml = getBarChordPillsHtml(b);
         } else if (frag.heldChord) {
           chordLabels = [formatChordAccidental(frag.heldChord)];
+          if (frag.heldChordStart !== undefined) pairStart = frag.heldChordStart;
           pillsHtml = getHeldChordPillHtml(frag.heldChord, b, frag.heldChordStart, frag.heldChordEnd);
         }
         const ch = chordLabels.join(' ');
@@ -1990,7 +1984,7 @@ function updateTextOutputs() {
         // HTML word pair that wraps together naturally with individual acoustic chord pills
         const lyHtml = ly ? escapeHtml(ly) : '&nbsp;';
         wordPairs.push(`
-          <div class="rendered-chord-word" data-start="${b.start || 0}" data-end="${b.end || 0}">
+          <div class="rendered-chord-word" data-start="${pairStart}" data-end="${b.end || 0}">
             <div class="rendered-chord-slot">${pillsHtml}</div>
             <div class="rendered-lyric-slot">${lyHtml}</div>
           </div>
