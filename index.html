@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Offline Chord Finder & Song Library</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/style.css?v=20261222c">
+  <link rel="stylesheet" href="/static/style.css?v=20261226i">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -456,15 +456,114 @@ e.g.
 </div>
 
 
-<!-- Floating bottom-right quick-switch stem buttons + Play/Pause FAB -->
+<!-- Floating bottom-right quick-switch stem buttons + Metronome & Play/Pause FABs -->
 <div class="floating-fab-stack">
-  <button class="floating-stem-fab" id="fab-stem-vocals" data-stem="vocals" disabled title="Vocals only (tap again for Full Mix)" aria-label="Toggle vocals only">🎤</button>
-  <button class="floating-stem-fab" id="fab-stem-instrumental" data-stem="instrumental" disabled title="Instruments / Background only (tap again for Full Mix)" aria-label="Toggle instrumental only">🎸</button>
-  <button class="floating-play-fab" id="floating-play-fab" title="Play / Pause" aria-label="Play audio">
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" style="display: block;" aria-hidden="true">
-      <path d="M8.3 5v14l11.4-7z"/>
-    </svg>
-  </button>
+  <!-- Metronome Settings Popup -->
+  <div class="metronome-popup" id="metronome-popup" role="dialog" aria-label="Metronome settings" aria-hidden="true">
+    <div class="metro-header">
+      <div class="metro-title-wrap">
+        <span class="metro-title">Metronome</span>
+        <span class="metro-song-bpm" id="metro-song-bpm" title="Initial BPM from song"></span>
+      </div>
+      <button type="button" class="metro-close-btn" id="metro-close-btn" aria-label="Close metronome">✕</button>
+    </div>
+
+    <div class="metro-mode-toggle" id="metro-mode-toggle" role="tablist" aria-label="Metronome mode">
+      <button type="button" class="metro-mode-btn active" data-metro-mode="sync" role="tab" aria-selected="true" title="Align beat 1 to the song's bars and play/pause with the track">Sync Song</button>
+      <button type="button" class="metro-mode-btn" data-metro-mode="independent" role="tab" aria-selected="false" title="Free-running metronome independent of song playback">Independent</button>
+    </div>
+
+    <div class="metro-sync-info" id="metro-sync-info" style="display: none;"></div>
+
+    <div class="metro-sync-rate-row" id="metro-sync-rate-group" style="display: none;" role="group" aria-label="Sync rate">
+      <span class="metro-label">Rate</span>
+      <button type="button" class="metro-chip" data-metro-sync-rate="0.5" title="Half rate (½×) — spread beats across 2 bars">½×</button>
+      <button type="button" class="metro-chip active" data-metro-sync-rate="1" title="Normal bar rate (1×)">1×</button>
+      <button type="button" class="metro-chip" data-metro-sync-rate="2" title="Double rate (2×) — 2 cycles per bar">2×</button>
+    </div>
+
+    <div class="metro-sync-offset-row" id="metro-sync-offset-group" style="display: none;" role="group" aria-label="Shift beat 1">
+      <span class="metro-label">Shift</span>
+      <button type="button" class="metro-chip" id="metro-offset-prev" title="Shift accent 1 beat earlier">← Beat</button>
+      <span class="metro-offset-val" id="metro-offset-val">0</span>
+      <button type="button" class="metro-chip" id="metro-offset-next" title="Shift accent 1 beat later">Beat →</button>
+    </div>
+
+    <div class="metro-timing-row" id="metro-timing-group" style="display: none;" title="Fine-tune click timing vs audio output latency (saved globally for this device)">
+      <span class="metro-label">Sync</span>
+      <button type="button" class="metro-chip metro-timing-nudge" id="metro-delay-minus" title="Fire clicks 10ms earlier">−</button>
+      <input type="range" class="metro-slider" id="metro-delay-slider" min="-250" max="250" step="5" value="0" aria-label="Timing offset in milliseconds">
+      <button type="button" class="metro-chip metro-timing-nudge" id="metro-delay-plus" title="Fire clicks 10ms later">+</button>
+      <span class="metro-timing-val" id="metro-delay-val">0ms</span>
+    </div>
+
+    <div class="metro-beats" id="metro-beats" aria-hidden="true"></div>
+
+    <div class="metro-indep-only" id="metro-indep-controls">
+      <div class="metro-bpm-row">
+        <button type="button" class="metro-step-btn" id="metro-bpm-down" title="Decrease BPM by 1">−</button>
+        <div class="metro-bpm-display">
+          <input type="number" class="metro-bpm-input" id="metro-bpm-input" min="30" max="260" step="1" value="100" aria-label="BPM">
+          <span class="metro-bpm-unit">BPM</span>
+        </div>
+        <button type="button" class="metro-step-btn" id="metro-bpm-up" title="Increase BPM by 1">+</button>
+      </div>
+
+      <input type="range" class="metro-slider" id="metro-bpm-slider" min="40" max="220" step="1" value="100" aria-label="Tempo slider">
+
+      <div class="metro-quick-row">
+        <button type="button" class="metro-chip" id="metro-half-btn" title="Halve tempo (½×)">½×</button>
+        <button type="button" class="metro-chip" id="metro-double-btn" title="Double tempo (2×)">2×</button>
+        <button type="button" class="metro-chip metro-tap-btn" id="metro-tap-btn" title="Tap repeatedly to set tempo">Tap</button>
+      </div>
+    </div>
+
+    <div class="metro-sig-row" id="metro-sig-group" role="group" aria-label="Time signature">
+      <span class="metro-label">Beats</span>
+      <button type="button" class="metro-chip" data-metro-beats="2">2/4</button>
+      <button type="button" class="metro-chip" data-metro-beats="3">3/4</button>
+      <button type="button" class="metro-chip active" data-metro-beats="4">4/4</button>
+      <button type="button" class="metro-chip" data-metro-beats="6">6/8</button>
+    </div>
+
+    <div class="metro-vol-row">
+      <span class="metro-label">Vol</span>
+      <input type="range" class="metro-slider" id="metro-vol-slider" min="0" max="100" step="1" value="75" aria-label="Metronome volume">
+    </div>
+
+    <div class="metro-actions-row">
+      <button type="button" class="metro-start-btn" id="metro-start-btn">▶ Start</button>
+      <button type="button" class="metro-save-btn" id="metro-save-btn" title="Save this BPM to the current song" disabled>Save BPM</button>
+    </div>
+    <div class="metro-status" id="metro-status"></div>
+  </div>
+
+  <div class="floating-fab-row">
+    <div class="metro-fab-wrap" id="metro-fab-wrap">
+      <!-- Sculpted vertical metaball/hourglass bridge connecting toggle + metronome into one unit -->
+      <svg class="metro-fab-bridge" viewBox="0 0 48 86" width="48" height="86" aria-hidden="true">
+        <path class="metro-fab-bridge-path" d="M 24 2 A 19 19 0 0 1 43 21 C 43 32 34 35 34 41 C 34 47 46 50 46 62 A 22 22 0 0 1 24 84 A 22 22 0 0 1 2 62 C 2 50 14 47 14 41 C 14 35 5 32 5 21 A 19 19 0 0 1 24 2 Z"/>
+      </svg>
+      <button type="button" class="floating-metro-toggle" id="floating-metro-toggle" title="Start / Stop metronome" aria-label="Start or stop metronome">▶</button>
+      <button class="floating-metronome-fab" id="floating-metronome-fab" title="Metronome" aria-label="Open metronome settings" aria-expanded="false">
+        <svg class="metro-fab-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5.5 21h13l-4.2-17h-4.6L5.5 21z"/>
+          <path d="M12 17l5-8"/>
+          <circle cx="15.5" cy="11.4" r="1.4" fill="currentColor" stroke="none"/>
+        </svg>
+        <span class="metro-fab-dots" id="metro-fab-dots" aria-hidden="true"></span>
+      </button>
+    </div>
+    <div class="floating-play-col">
+      <button class="floating-stem-fab" id="fab-stem-vocals" data-stem="vocals" disabled title="Vocals only (tap again for Full Mix)" aria-label="Toggle vocals only">🎤</button>
+      <button class="floating-stem-fab" id="fab-stem-instrumental" data-stem="instrumental" disabled title="Instruments / Background only (tap again for Full Mix)" aria-label="Toggle instrumental only">🎸</button>
+      <button class="floating-play-fab" id="floating-play-fab" title="Play / Pause" aria-label="Play audio">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" style="display: block;" aria-hidden="true">
+          <path d="M8.3 5v14l11.4-7z"/>
+        </svg>
+      </button>
+    </div>
+  </div>
 </div>
 
 <!-- Batch Stem Manager Modal -->
@@ -572,6 +671,6 @@ e.g.
   </div>
 </div>
 
-<script src="/static/app.js?v=20261222c" defer></script>
+<script src="/static/app.js?v=20261226i" defer></script>
 </body>
 </html>

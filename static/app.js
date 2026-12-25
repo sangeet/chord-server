@@ -741,6 +741,10 @@ function loadSongIntoWorkspace(songData) {
   const elKey = document.getElementById('meta-key');
   if (elKey) elKey.textContent = formatChordAccidental(songData.key || '--');
 
+  if (typeof setMetronomeFromSong === 'function') {
+    setMetronomeFromSong(songData);
+  }
+
   const transLabel = document.getElementById('transpose-label');
   if (transLabel) transLabel.textContent = `Key: ${formatChordAccidental(songData.key || '--')} (0)`;
 
@@ -3927,6 +3931,878 @@ _fabAudio?.addEventListener('playing', syncFloatingPlayFab);
 _fabAudio?.addEventListener('pause', syncFloatingPlayFab);
 _fabAudio?.addEventListener('ended', syncFloatingPlayFab);
 syncFloatingPlayFab();
+
+// ==========================================
+// Floating Metronome FAB + Web Audio Engine
+// ==========================================
+const metroFabWrap = document.getElementById('metro-fab-wrap');
+const metroFab = document.getElementById('floating-metronome-fab');
+const metroQuickToggle = document.getElementById('floating-metro-toggle');
+const metroFabDotsEl = document.getElementById('metro-fab-dots');
+const metroPopup = document.getElementById('metronome-popup');
+const metroCloseBtn = document.getElementById('metro-close-btn');
+const metroModeToggle = document.getElementById('metro-mode-toggle');
+const metroSyncInfoEl = document.getElementById('metro-sync-info');
+const metroSyncRateGroup = document.getElementById('metro-sync-rate-group');
+const metroSyncOffsetGroup = document.getElementById('metro-sync-offset-group');
+const metroOffsetPrev = document.getElementById('metro-offset-prev');
+const metroOffsetNext = document.getElementById('metro-offset-next');
+const metroOffsetVal = document.getElementById('metro-offset-val');
+const metroTimingGroup = document.getElementById('metro-timing-group');
+const metroDelayMinus = document.getElementById('metro-delay-minus');
+const metroDelayPlus = document.getElementById('metro-delay-plus');
+const metroDelaySlider = document.getElementById('metro-delay-slider');
+const metroDelayVal = document.getElementById('metro-delay-val');
+const metroSongBpmLabel = document.getElementById('metro-song-bpm');
+const metroBeatsEl = document.getElementById('metro-beats');
+const metroBpmInput = document.getElementById('metro-bpm-input');
+const metroBpmSlider = document.getElementById('metro-bpm-slider');
+const metroBpmDown = document.getElementById('metro-bpm-down');
+const metroBpmUp = document.getElementById('metro-bpm-up');
+const metroHalfBtn = document.getElementById('metro-half-btn');
+const metroDoubleBtn = document.getElementById('metro-double-btn');
+const metroTapBtn = document.getElementById('metro-tap-btn');
+const metroSigGroup = document.getElementById('metro-sig-group');
+const metroVolSlider = document.getElementById('metro-vol-slider');
+const metroStartBtn = document.getElementById('metro-start-btn');
+const metroSaveBtn = document.getElementById('metro-save-btn');
+const metroStatusEl = document.getElementById('metro-status');
+
+const METRO_MIN_BPM = 30;
+const METRO_MAX_BPM = 260;
+const METRO_PREFS_KEY = 'chord_finder_metro_prefs_v1';
+
+function loadAllMetroPrefs() {
+  try {
+    const raw = localStorage.getItem(METRO_PREFS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return (parsed && typeof parsed === 'object') ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveAllMetroPrefs(prefs) {
+  try {
+    localStorage.setItem(METRO_PREFS_KEY, JSON.stringify(prefs));
+  } catch (_) {}
+}
+
+function saveCurrentMetroPrefs({ includeIndepBpm = false } = {}) {
+  const prefs = loadAllMetroPrefs();
+  prefs._global = {
+    ...(prefs._global || {}),
+    volume: metroState.volume,
+    delayMs: metroState.delayMs,
+    unifiedClockMigrated: true,
+  };
+  const songId = currentSong && currentSong.song_id;
+  if (songId) {
+    const prev = (prefs.songs && prefs.songs[songId]) || {};
+    const next = {
+      ...prev,
+      mode: metroState.mode,
+      syncRate: metroState.syncRate,
+      syncOffset: metroState.syncOffset,
+      beatsPerBar: metroState.beatsPerBar,
+    };
+    if (includeIndepBpm) {
+      next.indepBpm = metroState.bpm;
+    }
+    prefs.songs = prefs.songs || {};
+    prefs.songs[songId] = next;
+  }
+  saveAllMetroPrefs(prefs);
+}
+
+const _initialMetroPrefs = loadAllMetroPrefs();
+const _initialMetroVol = _initialMetroPrefs._global && Number.isFinite(_initialMetroPrefs._global.volume)
+  ? Math.max(0, Math.min(1, _initialMetroPrefs._global.volume))
+  : 0.75;
+// One-time reset of the old pre-unified <audio> vs Web Audio latency workaround (-150ms)
+// while preserving all per-song settings (mode, rate, shift, beats, volume).
+let _initialMetroDelayMs = 0;
+if (_initialMetroPrefs._global && _initialMetroPrefs._global.unifiedClockMigrated) {
+  if (Number.isFinite(_initialMetroPrefs._global.delayMs)) {
+    _initialMetroDelayMs = Math.max(-250, Math.min(250, Math.round(_initialMetroPrefs._global.delayMs)));
+  }
+} else if (_initialMetroPrefs._global) {
+  _initialMetroPrefs._global.delayMs = 0;
+  _initialMetroPrefs._global.unifiedClockMigrated = true;
+  saveAllMetroPrefs(_initialMetroPrefs);
+}
+
+// Measured median librosa beat bias across songs: bar.start sits ~20ms after percussive attack peak
+const METRO_TRANSIENT_BIAS_SEC = -0.020;
+
+const metroState = {
+  mode: 'sync', // 'sync' (align to song bars) | 'independent' (free-running)
+  syncRate: 1,  // 0.5 (half rate) | 1 (normal) | 2 (double rate)
+  syncOffset: 0, // beat-phase shift (0 .. beatsPerBar-1) for aligning beat 1
+  delayMs: _initialMetroDelayMs, // global device latency offset (-250 .. +250 ms)
+  bpm: 100,
+  beatsPerBar: 4,
+  volume: _initialMetroVol,
+  running: false,       // true when independent loop OR sync mode is armed
+  audioCtx: null,
+  timerId: null,
+  nextNoteTime: 0,
+  currentBeat: 0,
+  tapTimes: [],
+  songInitialBpm: null,
+  statusTimer: null,
+  pulseTimer: null,
+  scheduledKeys: new Set(),
+  activeNodes: [],
+  syncBars: [],
+  medianBarDur: 2.0,
+  lastBarNumber: null,
+  // Smoothed audio-clock anchor to eliminate coarse <audio>.currentTime stepping
+  clockAnchorSong: null,
+  clockAnchorCtx: null,
+};
+
+function clampMetroBpm(val) {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n)) return metroState.bpm;
+  return Math.max(METRO_MIN_BPM, Math.min(METRO_MAX_BPM, n));
+}
+
+function setMetroStatus(msg, clearAfterMs = 2600) {
+  if (!metroStatusEl) return;
+  metroStatusEl.textContent = msg || '';
+  if (metroState.statusTimer) clearTimeout(metroState.statusTimer);
+  if (msg && clearAfterMs > 0) {
+    metroState.statusTimer = setTimeout(() => {
+      if (metroStatusEl) metroStatusEl.textContent = '';
+    }, clearAfterMs);
+  }
+}
+
+function computeSongSyncBars(songData) {
+  const rawBars = Array.isArray(songData?.bars) ? songData.bars : [];
+  const clean = rawBars
+    .map((b, i) => ({
+      barNumber: Number(b.bar_number ?? b.index ?? (i + 1)),
+      start: Number(b.start),
+      end: Number(b.end),
+    }))
+    .filter(b => Number.isFinite(b.start) && Number.isFinite(b.end) && b.end > b.start)
+    .sort((a, b) => a.start - b.start);
+
+  const durs = clean
+    .map(b => b.end - b.start)
+    .filter(d => d >= 0.4 && d <= 8.0)
+    .sort((a, b) => a - b);
+  const medianDur = durs.length > 0 ? durs[Math.floor(durs.length / 2)] : 2.0;
+
+  // Avoid stretching Bar 1 across leading silence padded from 0.00s
+  if (clean.length >= 2 && clean[0].start === 0) {
+    const firstDur = clean[0].end - clean[0].start;
+    if (firstDur > medianDur * 1.08) {
+      clean[0] = {
+        ...clean[0],
+        start: Math.max(0, clean[0].end - medianDur),
+      };
+    }
+  }
+
+  return { bars: clean, medianDur };
+}
+
+function getMetroAudioEl() {
+  return document.getElementById('native-audio');
+}
+
+function isSongAudioPlaying() {
+  const el = getMetroAudioEl();
+  return Boolean(el && !el.paused && !el.ended);
+}
+
+function renderMetroBeatDots() {
+  if (metroBeatsEl) {
+    metroBeatsEl.innerHTML = '';
+    for (let i = 0; i < metroState.beatsPerBar; i++) {
+      const dot = document.createElement('span');
+      dot.className = 'metro-beat-dot';
+      dot.dataset.beat = String(i);
+      metroBeatsEl.appendChild(dot);
+    }
+  }
+  if (metroFabDotsEl) {
+    metroFabDotsEl.dataset.count = String(metroState.beatsPerBar);
+    metroFabDotsEl.innerHTML = '';
+    for (let i = 0; i < metroState.beatsPerBar; i++) {
+      const dot = document.createElement('span');
+      dot.className = 'metro-fab-dot';
+      dot.dataset.beat = String(i);
+      metroFabDotsEl.appendChild(dot);
+    }
+  }
+}
+
+function updateMetroSyncInfoText() {
+  if (!metroSyncInfoEl) return;
+  if (metroState.mode !== 'sync') {
+    metroSyncInfoEl.style.display = 'none';
+    if (metroSyncRateGroup) metroSyncRateGroup.style.display = 'none';
+    if (metroSyncOffsetGroup) metroSyncOffsetGroup.style.display = 'none';
+    if (metroTimingGroup) metroTimingGroup.style.display = 'none';
+    return;
+  }
+  metroSyncInfoEl.style.display = 'block';
+  if (metroSyncRateGroup) metroSyncRateGroup.style.display = 'flex';
+  if (metroSyncOffsetGroup) metroSyncOffsetGroup.style.display = 'flex';
+  if (metroTimingGroup) metroTimingGroup.style.display = 'flex';
+  if (metroOffsetVal) {
+    metroOffsetVal.textContent = metroState.syncOffset === 0 ? '0' : `+${metroState.syncOffset}`;
+  }
+  if (metroDelaySlider) metroDelaySlider.value = String(metroState.delayMs);
+  if (metroDelayVal) {
+    metroDelayVal.textContent = metroState.delayMs === 0 ? '0ms' : `${metroState.delayMs > 0 ? '+' : ''}${metroState.delayMs}ms`;
+  }
+  const count = metroState.syncBars.length;
+  if (count === 0) {
+    metroSyncInfoEl.textContent = 'No bar data — switch to Independent';
+    return;
+  }
+  const rateLabel = metroState.syncRate === 0.5 ? '½×' : (metroState.syncRate === 2 ? '2×' : '1×');
+  const barImpliedBpm = Math.round(((60 * metroState.beatsPerBar) / Math.max(0.4, metroState.medianBarDur)) * metroState.syncRate);
+  if (!metroState.running) {
+    metroSyncInfoEl.textContent = `Bar-synced · ${count} bars (~${barImpliedBpm} BPM · ${rateLabel})`;
+  } else if (isSongAudioPlaying()) {
+    const barTxt = metroState.lastBarNumber != null ? `Bar ${metroState.lastBarNumber}` : 'Listening…';
+    metroSyncInfoEl.textContent = `Synced · ${barTxt} (~${barImpliedBpm} BPM · ${rateLabel})`;
+  } else {
+    metroSyncInfoEl.textContent = `Armed (${rateLabel}) — waiting for play`;
+  }
+}
+
+function syncMetroUI() {
+  const isSync = metroState.mode === 'sync';
+  const songPlaying = isSongAudioPlaying();
+  const activelyTicking = metroState.running && (!isSync || (songPlaying && metroState.syncBars.length > 0));
+  const armedWaiting = metroState.running && isSync && !songPlaying;
+
+  if (metroPopup) {
+    metroPopup.classList.toggle('mode-sync', isSync);
+  }
+  if (metroModeToggle) {
+    metroModeToggle.querySelectorAll('[data-metro-mode]').forEach(btn => {
+      const active = btn.dataset.metroMode === metroState.mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+  }
+  if (metroBpmInput) metroBpmInput.value = String(metroState.bpm);
+  if (metroBpmSlider) {
+    metroBpmSlider.value = String(Math.max(40, Math.min(220, metroState.bpm)));
+  }
+  if (metroSigGroup) {
+    metroSigGroup.querySelectorAll('[data-metro-beats]').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.metroBeats) === metroState.beatsPerBar);
+    });
+  }
+  if (metroSyncRateGroup) {
+    metroSyncRateGroup.querySelectorAll('[data-metro-sync-rate]').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.metroSyncRate) === metroState.syncRate);
+    });
+  }
+  if (metroStartBtn) {
+    if (isSync) {
+      metroStartBtn.textContent = metroState.running ? '■ Stop Sync' : '▶ Enable Sync';
+      metroStartBtn.disabled = metroState.syncBars.length === 0;
+    } else {
+      metroStartBtn.textContent = metroState.running ? '■ Stop' : '▶ Start';
+      metroStartBtn.disabled = false;
+    }
+    metroStartBtn.classList.toggle('is-running', activelyTicking);
+  }
+  if (metroFabWrap) {
+    metroFabWrap.classList.toggle('is-running', activelyTicking);
+    metroFabWrap.classList.toggle('is-armed', armedWaiting);
+  }
+  if (metroFab) {
+    metroFab.classList.toggle('is-running', activelyTicking);
+    metroFab.classList.toggle('is-armed', armedWaiting);
+    if (activelyTicking) {
+      metroFab.title = isSync ? 'Metronome synced to song' : `Metronome running (${metroState.bpm} BPM)`;
+    } else if (armedWaiting) {
+      metroFab.title = 'Metronome armed (waiting for song play)';
+    } else {
+      metroFab.title = isSync ? 'Metronome (Sync Song)' : `Metronome (${metroState.bpm} BPM)`;
+    }
+  }
+  if (metroQuickToggle) {
+    const disabled = isSync && metroState.syncBars.length === 0;
+    metroQuickToggle.disabled = disabled;
+    metroQuickToggle.classList.toggle('is-running', activelyTicking);
+    metroQuickToggle.classList.toggle('is-armed', armedWaiting);
+    metroQuickToggle.textContent = metroState.running ? '■' : '▶';
+    if (disabled) {
+      metroQuickToggle.title = 'No bar data — switch to Independent mode';
+    } else if (isSync) {
+      metroQuickToggle.title = metroState.running ? 'Disable song sync' : 'Enable song sync';
+    } else {
+      metroQuickToggle.title = metroState.running ? 'Stop metronome' : 'Start metronome';
+    }
+    metroQuickToggle.setAttribute('aria-label', metroQuickToggle.title);
+  }
+  if (metroSongBpmLabel) {
+    metroSongBpmLabel.textContent = metroState.songInitialBpm ? `Song: ${metroState.songInitialBpm}` : '';
+  }
+  if (metroSaveBtn) {
+    const hasSong = Boolean(currentSong && currentSong.song_id);
+    const changed = hasSong && metroState.bpm !== metroState.songInitialBpm;
+    metroSaveBtn.disabled = !changed;
+  }
+  updateMetroSyncInfoText();
+}
+
+function setMetronomeBpm(nextBpm, { persist = true } = {}) {
+  metroState.bpm = clampMetroBpm(nextBpm);
+  if (persist) saveCurrentMetroPrefs({ includeIndepBpm: true });
+  syncMetroUI();
+}
+
+function setMetronomeFromSong(songData) {
+  const { bars, medianDur } = computeSongSyncBars(songData);
+  metroState.syncBars = bars;
+  metroState.medianBarDur = medianDur;
+  metroState.lastBarNumber = null;
+  resetMetroSyncSchedule();
+
+  const raw = songData && songData.bpm != null ? Number(songData.bpm) : NaN;
+  const songBpm = Number.isFinite(raw) && raw > 0
+    ? Math.max(METRO_MIN_BPM, Math.min(METRO_MAX_BPM, Math.round(raw)))
+    : null;
+  metroState.songInitialBpm = songBpm;
+
+  // Restore remembered per-song settings (mode, syncRate, beatsPerBar, independent BPM)
+  const prefs = loadAllMetroPrefs();
+  const saved = (songData && songData.song_id && prefs.songs && prefs.songs[songData.song_id]) || null;
+  if (saved) {
+    if (saved.mode === 'sync' || saved.mode === 'independent') {
+      metroState.mode = saved.mode;
+    }
+    if (saved.syncRate === 0.5 || saved.syncRate === 1 || saved.syncRate === 2) {
+      metroState.syncRate = saved.syncRate;
+    } else {
+      metroState.syncRate = 1;
+    }
+    if ([2, 3, 4, 6].includes(Number(saved.beatsPerBar))) {
+      metroState.beatsPerBar = Number(saved.beatsPerBar);
+    } else {
+      metroState.beatsPerBar = 4;
+    }
+    const rawOff = Number(saved.syncOffset);
+    metroState.syncOffset = Number.isFinite(rawOff)
+      ? ((Math.round(rawOff) % metroState.beatsPerBar) + metroState.beatsPerBar) % metroState.beatsPerBar
+      : 0;
+    if (Number.isFinite(saved.indepBpm) && saved.indepBpm > 0) {
+      metroState.bpm = clampMetroBpm(saved.indepBpm);
+    } else if (songBpm != null) {
+      metroState.bpm = songBpm;
+    }
+  } else {
+    metroState.syncRate = 1;
+    metroState.syncOffset = 0;
+    metroState.beatsPerBar = 4;
+    if (songBpm != null) metroState.bpm = songBpm;
+  }
+
+  renderMetroBeatDots();
+  clearMetroVisualBeat();
+  syncMetroUI();
+}
+
+// Track media elements already wired into the unified AudioContext graph
+const _attachedMediaEls = new WeakSet();
+
+function attachMediaElementsToAudioCtx(ctx) {
+  if (!ctx) return;
+  const ids = ['native-audio', 'stem-audio-vox', 'stem-audio-bg'];
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (!el || _attachedMediaEls.has(el)) continue;
+    try {
+      const src = ctx.createMediaElementSource(el);
+      src.connect(ctx.destination);
+      _attachedMediaEls.add(el);
+    } catch (_) {
+      // Ignore if already attached or browser forbids routing
+    }
+  }
+}
+
+function ensureMetroAudioCtx() {
+  if (!metroState.audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    try {
+      metroState.audioCtx = new Ctx({ latencyHint: 'interactive' });
+    } catch (_) {
+      metroState.audioCtx = new Ctx();
+    }
+  }
+  // Unify song audio, stems, and metronome inside one sample-locked Web Audio mixer
+  attachMediaElementsToAudioCtx(metroState.audioCtx);
+  if (metroState.audioCtx.state === 'suspended') {
+    metroState.audioCtx.resume().catch(() => {});
+  }
+  return metroState.audioCtx;
+}
+
+function stopScheduledMetroNodes() {
+  if (!metroState.activeNodes.length) return;
+  for (const osc of metroState.activeNodes) {
+    try { osc.stop(); } catch (_) {}
+  }
+  metroState.activeNodes = [];
+}
+
+function resetMetroSyncSchedule() {
+  metroState.scheduledKeys.clear();
+  metroState.clockAnchorSong = null;
+  metroState.clockAnchorCtx = null;
+  stopScheduledMetroNodes();
+}
+
+function getSmoothedSongTime(audioEl, ctx) {
+  const rawSong = audioEl.currentTime;
+  const nowCtx = ctx.currentTime;
+  if (metroState.clockAnchorSong === null || metroState.clockAnchorCtx === null) {
+    metroState.clockAnchorSong = rawSong;
+    metroState.clockAnchorCtx = nowCtx;
+    return rawSong;
+  }
+  const predicted = metroState.clockAnchorSong + (nowCtx - metroState.clockAnchorCtx);
+  const drift = rawSong - predicted;
+  // Re-anchor hard on seeks / stalls; otherwise gently pull toward audioEl.currentTime
+  if (Math.abs(drift) > 0.08) {
+    metroState.clockAnchorSong = rawSong;
+    metroState.clockAnchorCtx = nowCtx;
+    return rawSong;
+  }
+  const smoothed = predicted + drift * 0.15;
+  metroState.clockAnchorSong = smoothed;
+  metroState.clockAnchorCtx = nowCtx;
+  return smoothed;
+}
+
+function clearMetroVisualBeat() {
+  if (metroState.pulseTimer) {
+    clearTimeout(metroState.pulseTimer);
+    metroState.pulseTimer = null;
+  }
+  metroFab?.classList.remove('pulse-downbeat', 'pulse-beat');
+  metroBeatsEl?.querySelectorAll('.metro-beat-dot').forEach(dot => {
+    dot.classList.remove('active', 'downbeat');
+  });
+  metroFabDotsEl?.querySelectorAll('.metro-fab-dot').forEach(dot => {
+    dot.classList.remove('filled', 'downbeat', 'current');
+  });
+}
+
+function flashMetroBeat(beatIdx, barNumber = null) {
+  const isDownbeat = beatIdx === 0;
+  if (barNumber != null && barNumber !== metroState.lastBarNumber) {
+    metroState.lastBarNumber = barNumber;
+    updateMetroSyncInfoText();
+  }
+  if (metroBeatsEl) {
+    metroBeatsEl.querySelectorAll('.metro-beat-dot').forEach(dot => {
+      const match = Number(dot.dataset.beat) === beatIdx;
+      dot.classList.toggle('active', match);
+      dot.classList.toggle('downbeat', match && isDownbeat);
+    });
+  }
+  // Fill floating button dots progressively (1..beatIdx+1) for clear closed-popup visibility
+  if (metroFabDotsEl) {
+    metroFabDotsEl.querySelectorAll('.metro-fab-dot').forEach(dot => {
+      const idx = Number(dot.dataset.beat);
+      const isFilled = idx <= beatIdx;
+      const isCurrent = idx === beatIdx;
+      dot.classList.toggle('filled', isFilled);
+      dot.classList.toggle('downbeat', isFilled && idx === 0);
+      dot.classList.toggle('current', isCurrent);
+    });
+  }
+  if (metroFab) {
+    metroFab.classList.remove('pulse-downbeat', 'pulse-beat');
+    metroFabWrap?.classList.remove('pulse-downbeat');
+    metroFab.classList.add(isDownbeat ? 'pulse-downbeat' : 'pulse-beat');
+    if (isDownbeat) metroFabWrap?.classList.add('pulse-downbeat');
+    if (metroState.pulseTimer) clearTimeout(metroState.pulseTimer);
+    metroState.pulseTimer = setTimeout(() => {
+      metroFab?.classList.remove('pulse-downbeat', 'pulse-beat');
+      metroFabWrap?.classList.remove('pulse-downbeat');
+    }, 110);
+  }
+}
+
+function scheduleMetroClick(beatIdx, time, barNumber = null) {
+  const ctx = metroState.audioCtx;
+  if (!ctx) return;
+
+  const isDownbeat = beatIdx === 0;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = isDownbeat ? 'triangle' : 'sine';
+  osc.frequency.setValueAtTime(isDownbeat ? 1100 : 780, time);
+
+  const peak = Math.max(0.0001, metroState.volume * (isDownbeat ? 0.55 : 0.36));
+  gain.gain.setValueAtTime(peak, time);
+  gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.055);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(time);
+  osc.stop(time + 0.06);
+
+  metroState.activeNodes.push(osc);
+  osc.onended = () => {
+    const idx = metroState.activeNodes.indexOf(osc);
+    if (idx !== -1) metroState.activeNodes.splice(idx, 1);
+  };
+
+  const delayMs = Math.max(0, (time - ctx.currentTime) * 1000);
+  setTimeout(() => {
+    if (metroState.running && (metroState.mode === 'independent' || isSongAudioPlaying())) {
+      flashMetroBeat(beatIdx, barNumber);
+    }
+  }, delayMs);
+}
+
+function metroScheduler() {
+  const ctx = metroState.audioCtx;
+  if (!ctx || !metroState.running) return;
+
+  if (metroState.mode === 'independent') {
+    const lookaheadSec = 0.1;
+    while (metroState.nextNoteTime < ctx.currentTime + lookaheadSec) {
+      scheduleMetroClick(metroState.currentBeat, metroState.nextNoteTime);
+      const secPerBeat = 60.0 / metroState.bpm;
+      metroState.nextNoteTime += secPerBeat;
+      metroState.currentBeat = (metroState.currentBeat + 1) % metroState.beatsPerBar;
+    }
+    return;
+  }
+
+  // Sync Song mode: align beat 1 to each bar.start and subdivide by beatsPerBar
+  const audioEl = getMetroAudioEl();
+  if (!audioEl || audioEl.paused || audioEl.ended || metroState.syncBars.length === 0) {
+    return;
+  }
+
+  const nowSong = getSmoothedSongTime(audioEl, ctx);
+  const timingShiftSec = METRO_TRANSIENT_BIAS_SEC + (metroState.delayMs / 1000);
+  const lookaheadSec = 0.14;
+  const winEnd = nowSong + lookaheadSec;
+  const bars = metroState.syncBars;
+  const nBeats = metroState.beatsPerBar;
+  const rate = metroState.syncRate;
+  const maxReasonableDur = metroState.medianBarDur * 2.2;
+
+  for (let i = 0; i < bars.length; i++) {
+    const bar = bars[i];
+    if (bar.end + timingShiftSec < nowSong - 0.08) continue;
+    if (bar.start + timingShiftSec > winEnd) break;
+
+    const rawDur = bar.end - bar.start;
+    const effDur = rawDur > maxReasonableDur ? metroState.medianBarDur : rawDur;
+
+    if (rate === 0.5) {
+      // Half rate: spread nBeats across every 2 consecutive bars so downbeat lands on even bars
+      const groupStartIdx = i - (i % 2);
+      const b0 = bars[groupStartIdx];
+      const b1 = bars[groupStartIdx + 1];
+      const rawPairDur = b1 ? (b1.end - b0.start) : effDur * 2;
+      const effPairDur = rawPairDur > maxReasonableDur * 2 ? metroState.medianBarDur * 2 : rawPairDur;
+      const step = effPairDur / nBeats;
+
+      for (let b = 0; b < nBeats; b++) {
+        const beatTime = b0.start + b * step + timingShiftSec;
+        if (beatTime < nowSong - 0.02 || beatTime > winEnd) continue;
+        const key = `h:${groupStartIdx}:${b}`;
+        if (metroState.scheduledKeys.has(key)) continue;
+        metroState.scheduledKeys.add(key);
+
+        const beatIdx = (b + metroState.syncOffset) % nBeats;
+        const whenCtx = ctx.currentTime + Math.max(0, beatTime - nowSong);
+        scheduleMetroClick(beatIdx, whenCtx, bar.barNumber);
+      }
+      continue;
+    }
+
+    // 1× (1 cycle/bar) or 2× (2 cycles/bar), always aligned to bar.start
+    const cycles = rate === 2 ? 2 : 1;
+    const totalClicks = nBeats * cycles;
+    const step = effDur / totalClicks;
+
+    for (let c = 0; c < totalClicks; c++) {
+      const beatTime = bar.start + c * step + timingShiftSec;
+      if (beatTime < nowSong - 0.02 || beatTime > winEnd) continue;
+      const key = `${rate}:${i}:${c}`;
+      if (metroState.scheduledKeys.has(key)) continue;
+      metroState.scheduledKeys.add(key);
+
+      const beatIdx = (c + metroState.syncOffset) % nBeats;
+      const whenCtx = ctx.currentTime + Math.max(0, beatTime - nowSong);
+      scheduleMetroClick(beatIdx, whenCtx, bar.barNumber);
+    }
+  }
+}
+
+function startMetronome() {
+  const ctx = ensureMetroAudioCtx();
+  if (!ctx) {
+    setMetroStatus('Web Audio not supported in this browser.');
+    return;
+  }
+  metroState.running = true;
+  metroState.currentBeat = 0;
+  metroState.nextNoteTime = ctx.currentTime + 0.04;
+  resetMetroSyncSchedule();
+  if (metroState.timerId) clearInterval(metroState.timerId);
+  metroState.timerId = setInterval(metroScheduler, 20);
+  metroScheduler();
+  syncMetroUI();
+}
+
+function stopMetronome() {
+  metroState.running = false;
+  if (metroState.timerId) {
+    clearInterval(metroState.timerId);
+    metroState.timerId = null;
+  }
+  resetMetroSyncSchedule();
+  clearMetroVisualBeat();
+  syncMetroUI();
+}
+
+function setMetroMode(nextMode) {
+  if (nextMode !== 'sync' && nextMode !== 'independent') return;
+  if (metroState.mode === nextMode) return;
+  metroState.mode = nextMode;
+  saveCurrentMetroPrefs();
+  resetMetroSyncSchedule();
+  clearMetroVisualBeat();
+  if (metroState.running) {
+    const ctx = ensureMetroAudioCtx();
+    if (ctx && nextMode === 'independent') {
+      metroState.currentBeat = 0;
+      metroState.nextNoteTime = ctx.currentTime + 0.04;
+    }
+    metroScheduler();
+  }
+  syncMetroUI();
+}
+
+function setMetroPopupOpen(open) {
+  if (!metroPopup || !metroFab) return;
+  metroPopup.classList.toggle('open', open);
+  metroPopup.setAttribute('aria-hidden', open ? 'false' : 'true');
+  metroFab.classList.toggle('is-open', open);
+  metroFabWrap?.classList.toggle('is-open', open);
+  metroFab.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+metroQuickToggle?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (metroState.running) stopMetronome();
+  else startMetronome();
+});
+
+metroFab?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isOpen = metroPopup?.classList.contains('open');
+  setMetroPopupOpen(!isOpen);
+});
+metroCloseBtn?.addEventListener('click', () => setMetroPopupOpen(false));
+// Keep panel open while interacting with the app until the user presses the X button (or metronome icon).
+
+metroModeToggle?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-metro-mode]');
+  if (!btn) return;
+  setMetroMode(btn.dataset.metroMode);
+});
+
+metroStartBtn?.addEventListener('click', () => {
+  if (metroState.running) stopMetronome();
+  else startMetronome();
+});
+
+metroBpmDown?.addEventListener('click', () => setMetronomeBpm(metroState.bpm - 1));
+metroBpmUp?.addEventListener('click', () => setMetronomeBpm(metroState.bpm + 1));
+metroBpmSlider?.addEventListener('input', (e) => setMetronomeBpm(e.target.value));
+metroBpmInput?.addEventListener('change', (e) => setMetronomeBpm(e.target.value));
+metroBpmInput?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    setMetronomeBpm(e.target.value);
+    metroBpmInput.blur();
+  }
+});
+
+metroHalfBtn?.addEventListener('click', () => {
+  setMetronomeBpm(metroState.bpm / 2);
+  setMetroStatus(`Halved to ${metroState.bpm} BPM`);
+});
+metroDoubleBtn?.addEventListener('click', () => {
+  setMetronomeBpm(metroState.bpm * 2);
+  setMetroStatus(`Doubled to ${metroState.bpm} BPM`);
+});
+
+metroTapBtn?.addEventListener('click', () => {
+  const now = performance.now();
+  const taps = metroState.tapTimes;
+  if (taps.length > 0 && now - taps[taps.length - 1] > 2200) {
+    taps.length = 0;
+  }
+  taps.push(now);
+  if (taps.length > 6) taps.shift();
+  if (taps.length >= 2) {
+    let sum = 0;
+    for (let i = 1; i < taps.length; i++) sum += taps[i] - taps[i - 1];
+    const avgMs = sum / (taps.length - 1);
+    if (avgMs > 0) {
+      setMetronomeBpm(60000 / avgMs);
+      setMetroStatus(`Tapped: ${metroState.bpm} BPM`);
+    }
+  } else {
+    setMetroStatus('Tap again…', 1500);
+  }
+});
+
+metroSyncRateGroup?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-metro-sync-rate]');
+  if (!btn) return;
+  metroState.syncRate = Number(btn.dataset.metroSyncRate) || 1;
+  saveCurrentMetroPrefs();
+  resetMetroSyncSchedule();
+  clearMetroVisualBeat();
+  if (metroState.running && metroState.mode === 'sync' && isSongAudioPlaying()) {
+    metroScheduler();
+  }
+  syncMetroUI();
+});
+
+function shiftMetroSyncOffset(delta) {
+  const n = metroState.beatsPerBar || 4;
+  metroState.syncOffset = ((metroState.syncOffset + delta) % n + n) % n;
+  saveCurrentMetroPrefs();
+  resetMetroSyncSchedule();
+  clearMetroVisualBeat();
+  if (metroState.running && metroState.mode === 'sync' && isSongAudioPlaying()) {
+    metroScheduler();
+  }
+  syncMetroUI();
+}
+metroOffsetPrev?.addEventListener('click', () => shiftMetroSyncOffset(-1));
+metroOffsetNext?.addEventListener('click', () => shiftMetroSyncOffset(1));
+
+function setMetroDelayMs(nextMs) {
+  const clamped = Math.max(-250, Math.min(250, Math.round(Number(nextMs) || 0)));
+  metroState.delayMs = clamped;
+  saveCurrentMetroPrefs();
+  resetMetroSyncSchedule();
+  if (metroState.running && metroState.mode === 'sync' && isSongAudioPlaying()) {
+    metroScheduler();
+  }
+  syncMetroUI();
+}
+metroDelayMinus?.addEventListener('click', () => setMetroDelayMs(metroState.delayMs - 10));
+metroDelayPlus?.addEventListener('click', () => setMetroDelayMs(metroState.delayMs + 10));
+metroDelaySlider?.addEventListener('input', (e) => setMetroDelayMs(e.target.value));
+metroDelayVal?.addEventListener('click', () => setMetroDelayMs(0));
+
+metroSigGroup?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-metro-beats]');
+  if (!btn) return;
+  metroState.beatsPerBar = Number(btn.dataset.metroBeats) || 4;
+  metroState.syncOffset = metroState.syncOffset % metroState.beatsPerBar;
+  metroState.currentBeat = 0;
+  saveCurrentMetroPrefs();
+  resetMetroSyncSchedule();
+  renderMetroBeatDots();
+  syncMetroUI();
+});
+
+metroVolSlider?.addEventListener('input', (e) => {
+  metroState.volume = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+  saveCurrentMetroPrefs();
+});
+
+metroSaveBtn?.addEventListener('click', async () => {
+  if (!currentSong || !currentSong.song_id) return;
+  const targetBpm = metroState.bpm;
+  metroSaveBtn.disabled = true;
+  try {
+    const res = await fetch(`/api/songs/${encodeURIComponent(currentSong.song_id)}/update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bpm: targetBpm, bpm_source: 'manual' }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    currentSong.bpm = targetBpm;
+    currentSong.bpm_source = 'manual';
+    metroState.songInitialBpm = targetBpm;
+    if (typeof allSongsCache !== 'undefined' && Array.isArray(allSongsCache)) {
+      const entry = allSongsCache.find(s => s.song_id === currentSong.song_id);
+      if (entry) entry.bpm = targetBpm;
+    }
+    setMetroStatus(`Saved ${targetBpm} BPM to song`);
+  } catch (err) {
+    setMetroStatus(`Save failed: ${err.message}`, 3500);
+  } finally {
+    syncMetroUI();
+  }
+});
+
+// Keep Sync Song mode tightly locked to master audio playback (Full, Vocals, or BG)
+const _metroAudio = getMetroAudioEl();
+_metroAudio?.addEventListener('play', () => {
+  // Always ensure the unified AudioContext mixer is attached & resumed on playback
+  ensureMetroAudioCtx();
+  if (metroState.mode === 'sync' && metroState.running) {
+    resetMetroSyncSchedule();
+    metroScheduler();
+  }
+  syncMetroUI();
+});
+_metroAudio?.addEventListener('playing', () => {
+  syncMetroUI();
+});
+_metroAudio?.addEventListener('pause', () => {
+  if (metroState.mode === 'sync') {
+    resetMetroSyncSchedule();
+    clearMetroVisualBeat();
+  }
+  syncMetroUI();
+});
+_metroAudio?.addEventListener('ended', () => {
+  if (metroState.mode === 'sync') {
+    resetMetroSyncSchedule();
+    clearMetroVisualBeat();
+  }
+  syncMetroUI();
+});
+_metroAudio?.addEventListener('seeked', () => {
+  if (metroState.mode === 'sync') {
+    resetMetroSyncSchedule();
+    metroState.lastBarNumber = null;
+    if (metroState.running && isSongAudioPlaying()) metroScheduler();
+  }
+  updateMetroSyncInfoText();
+});
+
+if (metroVolSlider) metroVolSlider.value = String(Math.round(metroState.volume * 100));
+renderMetroBeatDots();
+if (currentSong) {
+  setMetronomeFromSong(currentSong);
+} else {
+  syncMetroUI();
+}
 
 // ==========================================
 // Shift / Anchor All Lyrics Modal (after DOM element exists)

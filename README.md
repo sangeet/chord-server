@@ -21,6 +21,7 @@ Everything runs locally on **CPU** (Linux & macOS).
 - **Sheet:** A clean Ultimate Guitar–style chord sheet with playback and transpose support for playing along with your instrument.
 - **PDF Export:** Export the current Sheet view as a PDF for printing or sharing.
 - **PC Speaker ↔ Tablet Remote Mode:** Play audio through your computer's speakers (e.g. alongside a piano VST / MIDI rig) while controlling song selection, play/pause, seek, stems, mute, and volume silently from your tablet.
+- **Metronome:** Syncs with the playing song using auto-calculated BPM (with rate, beat shift, and timing adjustments remembered per song) or runs independently for practice.
 
 ---
 
@@ -38,6 +39,7 @@ Everything runs locally on **CPU** (Linux & macOS).
 
 - **Chord analysis:** Vendored BTC 170-chord neural model (`btc_engine/`) with flicker smoothing, walking-bass slash-chord detection, and Krumhansl-Schmuckler key estimation.
 - **Stem separation:** Vocals-first ONNX MDX-Net (`Kim_Vocal_1.onnx`, ~67 MB, auto-downloaded on first use) outputting cached 96k Opus stems, with zero-hitch `Full | Vox | BG` switching and a Batch Stem Manager queue. Stems are loudness-normalized to the original mix (separate per-stem gains + peak limiter).
+- **Metronome & BPM sync:** Offline Web Audio API lookahead scheduler sharing a single `AudioContext` mixer with `<audio>` and stems (`createMediaElementSource()`) for zero stream-latency drift; `scripts/sync_bpms.py` pulls precomputed BPMs from `~/.config/Clementine/semantic_library.json` into song JSONs.
 - **Lyrics & alignment:**
   - **Lyrics sources:** embedded metadata, online synced search (`syncedlyrics`), pasted LRC or plain text, or offline Qwen3-ASR transcription (`0.6B` / `1.7B`, optional `requirements-asr.txt`). Devanagari lyrics are automatically romanized before alignment.
   - **With LRC timestamps:** timestamps are first slotted into musical bars as a fast baseline, then **LRC-Anchored Align** uses Meta `MMS_FA` forced alignment within each line window for precise word timing. If acoustic alignment fails, the LRC-based placement is kept.
